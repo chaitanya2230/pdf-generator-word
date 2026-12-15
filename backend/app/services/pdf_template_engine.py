@@ -10,8 +10,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from typing import Any
-import pdfplumber
 import pymupdf
+
+try:
+    import pdfplumber  # type: ignore
+except ImportError:
+    pdfplumber = None
 
 PLACEHOLDER_RE = re.compile(r"\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}")
 
@@ -51,12 +55,21 @@ def inspect_pdf_template(pdf_path: str | Path) -> dict[str, Any]:
         doc.close()
 
     try:
-        with pdfplumber.open(str(pdf_path)) as pdoc:
-            for page in pdoc.pages[:2]:
-                txt = page.extract_text() or ""
+        if pdfplumber is not None:
+            with pdfplumber.open(str(pdf_path)) as pdoc:
+                for page in pdoc.pages[:2]:
+                    txt = page.extract_text() or ""
+                    for line in txt.splitlines():
+                        if line.strip():
+                            sample_lines.append(line.strip())
+        else:
+            pdoc = pymupdf.open(str(pdf_path))
+            for page in pdoc[:2]:
+                txt = page.get_text("text") or ""
                 for line in txt.splitlines():
                     if line.strip():
                         sample_lines.append(line.strip())
+            pdoc.close()
     except Exception:
         pass
 

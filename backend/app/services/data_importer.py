@@ -5,11 +5,18 @@ validates missing values, and flags duplicate records.
 """
 from __future__ import annotations
 
+import csv
 import io
 import re
 from pathlib import Path
 from typing import Any
-import pandas as pd
+
+try:
+    import pandas as pd  # type: ignore
+except ImportError:
+    pd = None
+
+import openpyxl
 
 # Heuristic alias dictionary for automatic column-to-placeholder mapping
 COLUMN_ALIASES: dict[str, list[str]] = {
@@ -98,28 +105,64 @@ def auto_map_columns(columns: list[str], placeholders: list[str]) -> dict[str, s
     return mapping
 
 
+def read_tabular_rows(content: bytes, filename: str) -> tuple[list[str], list[dict[str, str]]]:
+    """Read CSV/XLSX into (columns, cleaned_rows) using pandas if installed, else stdlib csv / openpyxl."""
+    ext = Path(filename).suffix.lower()
+    if pd is not None and ext in (".csv", ".xlsx", ".xls"):
+        buf = io.BytesIO(content)
+        if ext == ".csv":
+            df = pd.read_csv(buf, dtype=str, keep_default_na=False)
+        else:
+            df = pd.read_excel(buf, dtype=str, keep_default_na=False, engine="openpyxl" if ext == ".xlsx" else None)
+        df.columns = [str(c).strip() for c in df.columns]
+        df = df.apply(lambda col: col.map(lambda v: str(v).strip() if v is not None else ""))
+        df = df[df.apply(lambda r: any(bool(v) for v in r), axis=1)].reset_index(drop=True)
+        return list(df.columns), df.to_dict(orient="records")
+
+    if ext == ".csv":
+        text = content.decode("utf-8-sig", errors="replace")
+        reader = csv.reader(io.StringIO(text))
+        all_rows = list(reader)
+        if not all_rows:
+            return [], []
+        columns = [str(c).strip() for c in all_rows[0]]
+        rows: list[dict[str, str]] = []
+        for raw in all_rows[1:]:
+            rec = {columns[i]: (str(raw[i]).strip() if i < len(raw) else "") for i in range(len(columns))}
+            if any(rec.values()):
+                rows.append(rec)
+        return columns, rows
+
+    if ext == ".xlsx":
+        wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+        ws = wb.active
+        iter_rows = ws.iter_rows(values_only=True)
+        try:
+            header = next(iter_rows)
+        except StopIteration:
+            return [], []
+        columns = [str(c or "").strip() for c in header]
+        rows = []
+        for raw in iter_rows:
+            rec = {
+                columns[i]: (str(raw[i]).strip() if i < len(raw) and raw[i] is not None else "")
+                for i in range(len(columns))
+            }
+            if any(rec.values()):
+                rows.append(rec)
+        wb.close()
+        return columns, rows
+
+    raise ValueError(f"Unsupported spreadsheet format '{ext}'. Please upload .csv or .xlsx.")
+
+
 def parse_spreadsheet_bytes(
     content: bytes,
     filename: str,
     placeholders: list[str],
     defaults: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    ext = Path(filename).suffix.lower()
-    buf = io.BytesIO(content)
-    if ext == ".csv":
-        df = pd.read_csv(buf, dtype=str, keep_default_na=False)
-    elif ext in (".xlsx", ".xls"):
-        df = pd.read_excel(buf, dtype=str, keep_default_na=False, engine="openpyxl" if ext == ".xlsx" else None)
-    else:
-        raise ValueError(f"Unsupported spreadsheet format '{ext}'. Please upload .csv or .xlsx.")
-
-    # Clean column names & drop completely blank rows
-    df.columns = [str(c).strip() for c in df.columns]
-    df = df.apply(lambda col: col.map(lambda v: str(v).strip() if v is not None else ""))
-    df = df[df.apply(lambda r: any(bool(v) for v in r), axis=1)].reset_index(drop=True)
-
-    columns = list(df.columns)
-    rows = df.to_dict(orient="records")
+    columns, rows = read_tabular_rows(content, filename)
     mapping = auto_map_columns(columns, placeholders)
 
     validation = validate_mapped_rows(rows, placeholders, mapping, defaults or {})

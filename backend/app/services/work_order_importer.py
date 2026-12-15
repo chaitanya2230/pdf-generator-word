@@ -7,15 +7,13 @@ Supports:
 """
 from __future__ import annotations
 
-import io
 import json
 import re
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
-import pandas as pd
 
 from ..config import WO_DEFAULT_DATA
+from .data_importer import read_tabular_rows
 from .work_order_engine import format_indian_inr, indian_amount_in_words
 
 
@@ -70,21 +68,8 @@ def _parse_items_field(desc_val: str, amt_val: str) -> list[dict[str, str]]:
 
 
 def parse_work_order_spreadsheet(content: bytes, filename: str) -> dict[str, Any]:
-    ext = Path(filename).suffix.lower()
-    buf = io.BytesIO(content)
-    if ext == ".csv":
-        df = pd.read_csv(buf, dtype=str, keep_default_na=False)
-    elif ext in (".xlsx", ".xls"):
-        df = pd.read_excel(buf, dtype=str, keep_default_na=False, engine="openpyxl" if ext == ".xlsx" else None)
-    else:
-        raise ValueError(f"Unsupported spreadsheet format '{ext}'. Please upload .csv or .xlsx.")
-
-    df.columns = [str(c).strip() for c in df.columns]
-    df = df.apply(lambda col: col.map(lambda v: str(v).strip() if v is not None else ""))
-    df = df[df.apply(lambda r: any(bool(v) for v in r), axis=1)].reset_index(drop=True)
-
-    col_map = {_norm(c): c for c in df.columns}
-    rows = df.to_dict(orient="records")
+    columns, rows = read_tabular_rows(content, filename)
+    col_map = {_norm(c): c for c in columns}
 
     grouped: dict[str, dict[str, Any]] = {}
     order_keys: list[str] = []
@@ -202,7 +187,7 @@ def parse_work_order_spreadsheet(content: bytes, filename: str) -> dict[str, Any
         "filename": filename,
         "raw_row_count": len(rows),
         "work_order_count": len(work_orders),
-        "columns": list(df.columns),
+        "columns": columns,
         "work_orders": work_orders,
         "missing_issues": missing_issues,
     }

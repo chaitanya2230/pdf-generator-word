@@ -48,6 +48,7 @@ def detect_available_engines() -> dict[str, bool]:
     return {
         "libreoffice": find_libreoffice_binary() is not None,
         "word_com": is_word_com_available(),
+        "serverless_fallback": True,
     }
 
 
@@ -64,14 +65,14 @@ def _resolve_engine(mode: str) -> str:
         if not wc:
             raise RuntimeError("Microsoft Word COM automation is unavailable on this host.")
         return "word_com"
-    # Auto: prefer LibreOffice if installed, else Word COM on Windows
+    if mode == "serverless":
+        return "serverless"
+    # Auto: prefer LibreOffice if installed, else Word COM on Windows, else serverless PyMuPDF fallback
     if lo:
         return "libreoffice"
     if wc:
         return "word_com"
-    raise RuntimeError(
-        "No DOCX-to-PDF conversion engine found. Install LibreOffice headless or Microsoft Word."
-    )
+    return "serverless"
 
 
 def _convert_with_libreoffice(docx_path: Path, pdf_path: Path, soffice_bin: str) -> None:
@@ -110,6 +111,9 @@ def convert_docx_to_pdf(docx_path: str | Path, pdf_path: str | Path, mode: str =
         assert soffice_bin is not None
         _convert_with_libreoffice(docx_path, pdf_path, soffice_bin)
         return pdf_path
+    if engine == "serverless":
+        from .serverless_pdf_fallback import convert_docx_to_pdf_serverless
+        return convert_docx_to_pdf_serverless(docx_path, pdf_path)
 
     # Word COM conversion
     import pythoncom
@@ -162,6 +166,18 @@ def convert_batch_docx_to_pdf(
             err: Optional[str] = None
             try:
                 _convert_with_libreoffice(docx_p.resolve(), pdf_p.resolve(), soffice_bin)
+            except Exception as exc:
+                err = str(exc)
+            if on_item_done:
+                on_item_done(idx, docx_p, pdf_p, err)
+        return
+
+    if engine == "serverless":
+        from .serverless_pdf_fallback import convert_docx_to_pdf_serverless
+        for idx, (docx_p, pdf_p) in enumerate(pairs):
+            err = None
+            try:
+                convert_docx_to_pdf_serverless(docx_p.resolve(), pdf_p.resolve())
             except Exception as exc:
                 err = str(exc)
             if on_item_done:

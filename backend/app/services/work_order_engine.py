@@ -206,6 +206,24 @@ def _load_fonts(page: pymupdf.Page) -> _FontPack:
             italic_font=pymupdf.Font(fontfile=str(ital_path)),
         )
 
+    # Bundled DejaVuSans Unicode fonts for Linux / Vercel serverless (supports ₹, •, –)
+    bundled_dir = Path(__file__).resolve().parent.parent / "fonts"
+    dv_reg = bundled_dir / "DejaVuSans.ttf"
+    dv_bold = bundled_dir / "DejaVuSans-Bold.ttf"
+    dv_ital = bundled_dir / "DejaVuSans-Oblique.ttf"
+    if dv_reg.is_file() and dv_bold.is_file() and dv_ital.is_file():
+        page.insert_font(fontname="SansReg", fontfile=str(dv_reg))
+        page.insert_font(fontname="SansBold", fontfile=str(dv_bold))
+        page.insert_font(fontname="SansItal", fontfile=str(dv_ital))
+        return _FontPack(
+            reg_name="SansReg",
+            bold_name="SansBold",
+            italic_name="SansItal",
+            reg_font=pymupdf.Font(fontfile=str(dv_reg)),
+            bold_font=pymupdf.Font(fontfile=str(dv_bold)),
+            italic_font=pymupdf.Font(fontfile=str(dv_ital)),
+        )
+
     return _FontPack(
         reg_name="helv",
         bold_name="hebo",

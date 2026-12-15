@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from ..config import ASSETS_DIR, GENERATED_STORAGE_DIR
+from ..config import ASSETS_DIR, GENERATED_STORAGE_DIR, IS_VERCEL
 from ..database import get_all_settings, get_conn, utc_now
 from .docx_engine import render_docx_from_template
 from .pdf_converter import convert_batch_docx_to_pdf, validate_pdf
@@ -314,7 +314,7 @@ def enqueue_generation_job(
             )
             doc_ids.append(doc_id)
 
-    if run_sync:
+    if run_sync or IS_VERCEL:
         _execute_job_documents(job_id, doc_ids)
     else:
         _executor.submit(_execute_job_documents, job_id, doc_ids)

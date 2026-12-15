@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from ..config import WO_ASSETS_DIR, WO_GENERATED_STORAGE_DIR, WO_MASTER_PDF
+from ..config import IS_VERCEL, WO_ASSETS_DIR, WO_GENERATED_STORAGE_DIR, WO_MASTER_PDF
 from ..database import get_conn, utc_now
 from .pdf_converter import validate_pdf
 from .work_order_engine import (
@@ -207,7 +207,7 @@ def enqueue_work_order_job(
             )
             doc_ids.append(doc_id)
 
-    if run_sync:
+    if run_sync or IS_VERCEL:
         _execute_wo_job(job_id, doc_ids)
     else:
         _wo_executor.submit(_execute_wo_job, job_id, doc_ids)

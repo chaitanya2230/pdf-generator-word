@@ -20,16 +20,20 @@ from .config import (
     ALLOWED_DATA_EXTENSIONS,
     ALLOWED_TEMPLATE_EXTENSIONS,
     ASSETS_DIR,
+    DB_PATH,
     GENERATED_STORAGE_DIR,
     HARVIK_DEFAULT_VALUES,
     HARVIK_PLACEHOLDER_LABELS,
     HARVIK_REFERENCE_PDF,
     HARVIK_SOURCE_DOCX,
+    IS_VERCEL,
     MAX_DATA_FILE_SIZE_BYTES,
     MAX_TEMPLATE_SIZE_BYTES,
     PROJECT_ROOT,
+    STORAGE_DIR,
     TEMP_STORAGE_DIR,
     TEMPLATES_STORAGE_DIR,
+    WO_GENERATED_STORAGE_DIR,
 )
 from .database import get_all_settings, get_conn, init_db, update_settings, utc_now
 from .models import (
@@ -114,6 +118,14 @@ def _ensure_harvik_master_template() -> None:
                 )
 
 
+def _ensure_ready() -> None:
+    for d in (STORAGE_DIR, TEMPLATES_STORAGE_DIR, GENERATED_STORAGE_DIR, WO_GENERATED_STORAGE_DIR, TEMP_STORAGE_DIR):
+        d.mkdir(parents=True, exist_ok=True)
+    if not DB_PATH.is_file():
+        init_db()
+    _ensure_harvik_master_template()
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
@@ -127,6 +139,13 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def _ensure_initialized_mw(request, call_next):
+    if not DB_PATH.is_file():
+        _ensure_ready()
+    return await call_next(request)
 
 app.add_middleware(
     CORSMiddleware,
@@ -664,7 +683,7 @@ def write_settings(payload: SettingsUpdate) -> dict[str, Any]:
     }
 
 
-# Serve built frontend bundle if present (production single-server mode)
+# Serve built frontend bundle locally (on Vercel, static assets are served by CDN via vercel.json)
 _FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
-if _FRONTEND_DIST.is_dir():
+if _FRONTEND_DIST.is_dir() and not IS_VERCEL:
     app.mount("/", StaticFiles(directory=str(_FRONTEND_DIST), html=True), name="frontend")

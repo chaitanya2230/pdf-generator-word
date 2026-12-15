@@ -79,3 +79,13 @@ npm run dev
 .\start.ps1
 ```
 Open `http://127.0.0.1:8000` in your browser (no authentication required; opens directly on the Dashboard).
+
+## Deploying on Vercel
+
+This repository is pre-configured for **Vercel** via [`vercel.json`](vercel.json), [`api/index.py`](api/index.py), and lean root [`requirements.txt`](requirements.txt):
+
+1. Import the GitHub repository (`https://github.com/chaitanya2230/pdf-generator-word`) in the Vercel Dashboard.
+2. Leave **Framework Preset** as **Other** (Vercel automatically reads `vercel.json` to build `frontend/dist` and deploy `/api/*` via Python serverless functions).
+3. Click **Deploy**.
+   - On Vercel, storage automatically uses `/tmp/smartdoc_storage` (ephemeral per serverless instance) and DOCX-to-PDF conversion uses the built-in pure-Python PyMuPDF renderer with bundled Unicode fonts (`backend/app/fonts/DejaVuSans*.ttf`).
+   - For persistent multi-user cloud storage in production, configure an external database/object storage (e.g., Supabase Storage).

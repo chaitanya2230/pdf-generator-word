@@ -6,6 +6,7 @@ from pathlib import Path
 # Project directories
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 PROJECT_ROOT = BACKEND_DIR.parent
+IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
 
 SMARTDOC_DIR = PROJECT_ROOT / "SmartDoc"
 ASSETS_DIR = SMARTDOC_DIR / "assets"
@@ -20,7 +21,15 @@ WO_ASSETS_DIR = WO_BASE_DIR / "assets"
 WO_TEMPLATES_DIR = WO_BASE_DIR / "templates"
 WO_MASTER_PDF = WO_TEMPLATES_DIR / "Harvik_WO_02.pdf"
 
-STORAGE_DIR = BACKEND_DIR / "storage"
+# On Vercel serverless, /var/task is read-only; only /tmp is writable
+_custom_storage = os.environ.get("SMARTDOC_STORAGE_DIR")
+if _custom_storage:
+    STORAGE_DIR = Path(_custom_storage)
+elif IS_VERCEL:
+    STORAGE_DIR = Path("/tmp/smartdoc_storage")
+else:
+    STORAGE_DIR = BACKEND_DIR / "storage"
+
 TEMPLATES_STORAGE_DIR = STORAGE_DIR / "templates"
 GENERATED_STORAGE_DIR = STORAGE_DIR / "generated"
 WO_GENERATED_STORAGE_DIR = STORAGE_DIR / "work_orders"
