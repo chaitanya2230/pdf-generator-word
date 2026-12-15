@@ -1,0 +1,21 @@
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Python
+**/__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.env
+
+# Runtime storage & generated artifacts
+backend/storage/smartdoc.db
+backend/storage/generated/
+backend/storage/tmp/
+backend/storage/templates/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
