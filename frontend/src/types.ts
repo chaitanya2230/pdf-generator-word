@@ -69,6 +69,7 @@ export interface HealthInfo {
   brand_assets: Record<string, { filename: string; exists: boolean; size: number }>;
   harvik_defaults: Record<string, string>;
   placeholder_labels: Record<string, string>;
+  supabase?: { configured: boolean; tables_ready: boolean; storage_mode: string };
 }
 
 export interface ParsedSpreadsheet {

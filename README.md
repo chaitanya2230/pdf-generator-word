@@ -46,16 +46,51 @@ Full-stack web application featuring two independent, high-fidelity document gen
 │   │       ├── job_runner.py
 │   │       ├── work_order_engine.py
 │   │       ├── work_order_importer.py
-│   │       └── work_order_runner.py
+│   │       ├── work_order_runner.py
+│   │       ├── supabase_client.py   # Private Supabase Storage & client singleton
+│   │       └── supabase_repo.py     # PostgreSQL CRUD for jobs, records & docs
+│   ├── supabase_schema.sql          # PostgreSQL tables, service_role grants & RLS
+│   ├── tests/
+│   │   └── test_supabase_persistence.py
 │   └── requirements.txt
-├── frontend/                       # React + TypeScript + Tailwind CSS + Lucide Icons
+├── frontend/                        # React + TypeScript + Tailwind CSS + Lucide Icons
 │   └── src/
-└── start.ps1                       # Windows one-step launcher
+├── .env.example                     # Backend environment variable template
+└── start.ps1                        # Windows one-step launcher
 ```
+
+## Supabase Cloud Persistence & Storage Architecture
+
+SmartDoc automatically persists generated PDFs, DOCX files, templates, and bulk ZIP archives in **Supabase PostgreSQL** and **4 private Supabase Storage buckets** (configured via backend-only credentials; `SUPABASE_SECRET_KEY` is never exposed to the browser):
+
+| Component | Name / Path | Purpose |
+|---|---|---|
+| **Private Bucket** | `master-templates` | Master Internship DOCX/PDF & Work Order PDF + custom uploaded templates |
+| **Private Bucket** | `company-assets` | Permanent HARVIK logos, watermarks, signatures, and stamps |
+| **Private Bucket** | `generated-documents` | Generated PDFs/DOCX separated into `internship/` and `work-orders/` folders with unique filenames |
+| **Private Bucket** | `generated-archives` | Bulk PDF and DOCX ZIP exports (without overwriting individual cloud PDFs) |
+| **PostgreSQL Tables** | `templates`, `generation_jobs`, `document_records`, `generated_documents`, `wo_terms_presets`, `app_settings` | UUID keys, foreign-key integrity, and strict RLS blocking anonymous access |
+
+### Reliability & Security Guarantees
+- **Upload-first persistence**: Files upload cleanly to `generated-documents` before inserting metadata into `generated_documents` (`id`, `job_id`, `record_id`, `document_type`, `file_name`, `file_path`, `created_at`).
+- **Rollback safety**: If upload or PostgreSQL insert fails, orphaned Storage files are rolled back, temporary local folders are deleted, and an HTTP `500` error is returned rather than silently succeeding.
+- **Private Signed URLs**: All cloud downloads use time-limited signed URLs (`GET /api/documents/{doc_id}/download/{kind}?signed=true`, `GET /api/document-history/{doc_id}/signed-url`).
+- **Document History API**:
+  - `GET /api/document-history` (`?document_type=internship|work_order&search=&job_id=`)
+  - `GET /api/document-history/{doc_id}/signed-url`
+  - `DELETE /api/document-history/{doc_id}`
 
 ## Installation & Execution
 
-### 1. Backend Setup
+### 1. Configure Environment & Supabase Database
+Copy `.env.example` to `.env` in the repository root and set your Supabase credentials:
+```env
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_SECRET_KEY=sb_secret_your_secret_key_here
+```
+Run `backend/supabase_schema.sql` once in the **Supabase SQL Editor** to create the PostgreSQL tables, indexes, and RLS policies. *(If `.env` is not configured, SmartDoc falls back cleanly to local SQLite + filesystem storage for development.)*
+
+### 2. Backend Setup
 ```bash
 cd backend
 pip install -r requirements.txt
@@ -63,7 +98,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 *Note: DOCX-to-PDF conversion automatically uses LibreOffice headless (`soffice`) if installed, or Microsoft Word COM automation on Windows.*
 
-### 2. Frontend Setup
+### 3. Frontend Setup
 ```bash
 cd frontend
 npm install
@@ -74,18 +109,20 @@ For frontend hot-reload development:
 npm run dev
 ```
 
-### 3. Windows One-Step Launcher
+### 4. Windows One-Step Launcher
 ```powershell
 .\start.ps1
 ```
 Open `http://127.0.0.1:8000` in your browser (no authentication required; opens directly on the Dashboard).
 
-## Deploying on Vercel
+### 5. Run Persistence Integration Tests
+```bash
+cd backend
+python tests/test_supabase_persistence.py
+```
+Verifies single Internship generation, single Work Order generation, bulk generation (unique filenames + individual uploads), ZIP export preservation, private signed URL downloads, `/api/document-history` queries, and simulated failure rollback.
 
-This repository is pre-configured for **Vercel** via [`vercel.json`](vercel.json), [`api/index.py`](api/index.py), and lean root [`requirements.txt`](requirements.txt):
+## Deploying on Vercel / Render / Railway
 
-1. Import the GitHub repository (`https://github.com/chaitanya2230/pdf-generator-word`) in the Vercel Dashboard.
-2. Leave **Framework Preset** as **Other** (Vercel automatically reads `vercel.json` to build `frontend/dist` and deploy `/api/*` via Python serverless functions).
-3. Click **Deploy**.
-   - On Vercel, storage automatically uses `/tmp/smartdoc_storage` (ephemeral per serverless instance) and DOCX-to-PDF conversion uses the built-in pure-Python PyMuPDF renderer with bundled Unicode fonts (`backend/app/fonts/DejaVuSans*.ttf`).
-   - For persistent multi-user cloud storage in production, configure an external database/object storage (e.g., Supabase Storage).
+- **Frontend / Serverless All-in-One (Vercel)**: Pre-configured via [`vercel.json`](vercel.json), [`api/index.py`](api/index.py), and root [`requirements.txt`](requirements.txt). Import `https://github.com/chaitanya2230/pdf-generator-word` with **Framework Preset: Other** and add `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in Environment Variables so all generated PDFs persist permanently in Supabase Storage & PostgreSQL instead of ephemeral `/tmp` storage.
+- **Dedicated Python Backend (Render / Railway)**: Run `uvicorn app.main:app --host 0.0.0.0 --port $PORT` inside `backend/` with `SUPABASE_URL` and `SUPABASE_SECRET_KEY` configured (and LibreOffice installed for DOCX fidelity).

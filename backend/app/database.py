@@ -155,11 +155,21 @@ def get_conn() -> Iterator[sqlite3.Connection]:
 
 
 def get_all_settings(mask_secret: bool = True) -> dict[str, Any]:
-    with get_conn() as conn:
-        rows = conn.execute("SELECT key, value_json FROM settings").fetchall()
-    result = dict(DEFAULT_SETTINGS)
-    for row in rows:
-        result[row["key"]] = json.loads(row["value_json"])
+    from .services.supabase_client import check_supabase_tables
+    from .services import supabase_repo
+
+    if check_supabase_tables():
+        try:
+            result = supabase_repo.get_app_settings(DEFAULT_SETTINGS)
+        except Exception:
+            result = dict(DEFAULT_SETTINGS)
+    else:
+        with get_conn() as conn:
+            rows = conn.execute("SELECT key, value_json FROM settings").fetchall()
+        result = dict(DEFAULT_SETTINGS)
+        for row in rows:
+            result[row["key"]] = json.loads(row["value_json"])
+
     if mask_secret:
         raw_key = str(result.get("ai_api_key") or "")
         result["ai_api_key_configured"] = bool(raw_key)
@@ -170,6 +180,13 @@ def get_all_settings(mask_secret: bool = True) -> dict[str, Any]:
 
 
 def update_settings(updates: dict[str, Any]) -> dict[str, Any]:
+    from .services.supabase_client import check_supabase_tables
+    from .services import supabase_repo
+
+    if check_supabase_tables():
+        supabase_repo.update_app_settings(updates, set(DEFAULT_SETTINGS.keys()))
+        return get_all_settings(mask_secret=True)
+
     with get_conn() as conn:
         for key, val in updates.items():
             if val is None or key not in DEFAULT_SETTINGS:

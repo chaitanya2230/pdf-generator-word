@@ -248,9 +248,13 @@ def validate_pdf(pdf_path: str | Path) -> dict:
 
 
 def render_pdf_pages_base64(pdf_path: str | Path, dpi: int = 135) -> list[dict]:
-    """Render each page of a PDF to PNG base64 data URLs for live UI preview."""
-    pdf_path = Path(pdf_path)
-    doc = pymupdf.open(str(pdf_path))
+    """Render each page of a PDF file to PNG base64 data URLs for live UI preview."""
+    return render_pdf_bytes_base64(Path(pdf_path).read_bytes(), dpi=dpi)
+
+
+def render_pdf_bytes_base64(pdf_bytes: bytes, dpi: int = 135) -> list[dict]:
+    """Render each page of in-memory PDF bytes to PNG base64 data URLs."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     pages: list[dict] = []
     try:
         zoom = dpi / 72.0

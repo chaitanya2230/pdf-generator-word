@@ -11,6 +11,7 @@ frontend/*.tsbuildinfo
 venv/
 .env
 .env.*
+!.env.example
 
 # Runtime storage & generated artifacts
 backend/storage/smartdoc.db

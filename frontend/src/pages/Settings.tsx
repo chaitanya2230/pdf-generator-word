@@ -51,6 +51,36 @@ export const Settings: React.FC<Props> = ({ health }) => {
         </p>
       </div>
 
+      {/* Supabase Cloud Persistence Status */}
+      <div className="rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Supabase PostgreSQL &amp; Private Storage
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Credentials stay strictly on the backend (.env). All generated PDFs and ZIP archives are
+              stored in private buckets with signed backend downloads.
+            </p>
+          </div>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+              health?.supabase?.tables_ready
+                ? "bg-emerald-50 text-emerald-700"
+                : health?.supabase?.configured
+                ? "bg-amber-50 text-amber-800"
+                : "bg-slate-100 text-slate-600"
+            }`}
+          >
+            {health?.supabase?.tables_ready
+              ? "Connected (PostgreSQL + Storage)"
+              : health?.supabase?.configured
+              ? "Connected (Run supabase_schema.sql)"
+              : "Local Fallback Mode"}
+          </span>
+        </div>
+      </div>
+
       {/* Permanent Company Brand Assets Panel */}
       <div className="rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm">
         <div className="flex items-center gap-2">

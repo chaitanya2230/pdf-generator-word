@@ -1,10 +1,13 @@
 """
 Independent background runner and ZIP packager for Work Order PDFs.
+Supports Supabase PostgreSQL + private Storage buckets when tables are ready,
+with automatic temporary file cleanup.
 """
 from __future__ import annotations
 
 import json
 import re
+import shutil
 import threading
 import uuid
 import zipfile
@@ -12,9 +15,18 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from ..config import IS_VERCEL, WO_ASSETS_DIR, WO_GENERATED_STORAGE_DIR, WO_MASTER_PDF
+from ..config import IS_VERCEL, TEMP_STORAGE_DIR, WO_ASSETS_DIR, WO_GENERATED_STORAGE_DIR, WO_MASTER_PDF
 from ..database import get_conn, utc_now
 from .pdf_converter import validate_pdf
+from .supabase_client import (
+    BUCKET_GENERATED_ARCHIVES,
+    BUCKET_GENERATED_DOCS,
+    check_supabase_tables,
+    delete_storage_objects,
+    download_bytes,
+    upload_file_with_retry,
+)
+from . import supabase_repo
 from .work_order_engine import (
     MissingWorkOrderAssetError,
     render_work_order_pdf,
@@ -33,7 +45,12 @@ def _safe_part(text: str, fallback: str) -> str:
 def _unique_wo_base(ref: str, org: str, idx: int, used: set[str]) -> str:
     ref_part = _safe_part(ref, f"WO_{idx + 1}")
     org_part = _safe_part(org, "Organization")[:28]
-    base = f"WorkOrder_{ref_part}_{org_part}" if org_part else f"WorkOrder_{ref_part}"
+    unique_tag = uuid.uuid4().hex[:6]
+    base = (
+        f"WorkOrder_{ref_part}_{org_part}_{unique_tag}"
+        if org_part
+        else f"WorkOrder_{ref_part}_{unique_tag}"
+    )
     cand = base
     n = 2
     while cand.lower() in used:
@@ -42,6 +59,148 @@ def _unique_wo_base(ref: str, org: str, idx: int, used: set[str]) -> str:
     used.add(cand.lower())
     return cand
 
+
+# ---------------- SUPABASE EXECUTION PATH ---------------- #
+
+def _execute_supabase_wo_job(job_id: str, doc_rows: list[dict[str, Any]]) -> None:
+    lock = _wo_locks.setdefault(job_id, threading.Lock())
+    with lock:
+        try:
+            validate_work_order_assets(WO_MASTER_PDF, WO_ASSETS_DIR)
+        except MissingWorkOrderAssetError as exc:
+            msg = str(exc)
+            for d in doc_rows:
+                try:
+                    supabase_repo.upsert_generated_doc(
+                        {
+                            "id": d["id"],
+                            "job_id": job_id,
+                            "record_id": d.get("record_id"),
+                            "document_type": "work_order",
+                            "display_name": d.get("display_name", ""),
+                            "reference_code": d.get("reference_code", ""),
+                            "file_name": d.get("file_name", d["id"]),
+                            "file_path": "",
+                            "status": "failed",
+                            "error_message": msg,
+                        }
+                    )
+                except Exception:
+                    pass
+            supabase_repo.refresh_job_status(job_id, error_message=msg, finalize=True)
+            return
+
+        tmp_dir = TEMP_STORAGE_DIR / f"sb_wo_{job_id}"
+        pdf_dir = tmp_dir / "pdf"
+        pdf_dir.mkdir(parents=True, exist_ok=True)
+        doc_errors: list[str] = []
+
+        try:
+            for d in doc_rows:
+                payload = d.get("_payload") or (d.get("document_records") or {}).get("record_data") or {}
+                pdf_out = pdf_dir / f"{d['file_name']}.pdf"
+                sb_pdf: str | None = None
+                try:
+                    res = render_work_order_pdf(
+                        payload,
+                        pdf_out,
+                        master_pdf=WO_MASTER_PDF,
+                        assets_dir=WO_ASSETS_DIR,
+                    )
+                    v = validate_pdf(pdf_out)
+                    sb_pdf = upload_file_with_retry(
+                        BUCKET_GENERATED_DOCS,
+                        f"work-orders/{job_id}/{d['file_name']}.pdf",
+                        pdf_out,
+                        "application/pdf",
+                        upsert=False,
+                    )
+                    supabase_repo.upsert_generated_doc(
+                        {
+                            "id": d["id"],
+                            "job_id": job_id,
+                            "record_id": d.get("record_id"),
+                            "document_type": "work_order",
+                            "display_name": d.get("display_name", ""),
+                            "reference_code": d.get("reference_code", ""),
+                            "file_name": d["file_name"],
+                            "file_path": sb_pdf,
+                            "status": "completed",
+                            "error_message": None,
+                            "page_count": v["page_count"],
+                            "metadata": {
+                                "total_amount": res["total_amount"],
+                                "total_formatted": res["total_formatted"],
+                                "amount_in_words": res["amount_in_words"],
+                            },
+                        }
+                    )
+                except Exception as exc:
+                    err_msg = f"Cloud upload/database persistence failed: {exc}"
+                    doc_errors.append(err_msg)
+                    if sb_pdf:
+                        try:
+                            delete_storage_objects(BUCKET_GENERATED_DOCS, [sb_pdf])
+                        except Exception:
+                            pass
+                    try:
+                        supabase_repo.upsert_generated_doc(
+                            {
+                                "id": d["id"],
+                                "job_id": job_id,
+                                "record_id": d.get("record_id"),
+                                "document_type": "work_order",
+                                "display_name": d.get("display_name", ""),
+                                "reference_code": d.get("reference_code", ""),
+                                "file_name": d["file_name"],
+                                "file_path": "",
+                                "status": "failed",
+                                "error_message": err_msg,
+                            }
+                        )
+                    except Exception:
+                        pass
+                supabase_repo.refresh_job_status(job_id)
+
+            _, all_docs = supabase_repo.get_job_with_documents(job_id)
+            completed = [d for d in all_docs if d["status"] == "completed"]
+            zip_sb: str | None = None
+            if completed:
+                zp = tmp_dir / f"All_WorkOrders_{job_id[:8]}.zip"
+                with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as zout:
+                    for d in completed:
+                        local_p = pdf_dir / f"{d['file_name']}.pdf"
+                        if local_p.is_file():
+                            zout.write(local_p, arcname=f"{d['file_name']}.pdf")
+                        elif d.get("file_path"):
+                            zout.writestr(
+                                f"{d['file_name']}.pdf",
+                                download_bytes(BUCKET_GENERATED_DOCS, d["file_path"]),
+                            )
+                zip_sb = upload_file_with_retry(
+                    BUCKET_GENERATED_ARCHIVES,
+                    f"work-orders/{job_id}/All_WorkOrders_{job_id[:8]}.zip",
+                    zp,
+                    "application/zip",
+                    upsert=True,
+                )
+            supabase_repo.refresh_job_status(
+                job_id,
+                zip_pdf_path=zip_sb,
+                error_message=doc_errors[0] if doc_errors else None,
+                finalize=True,
+            )
+        except Exception as exc:
+            supabase_repo.refresh_job_status(
+                job_id,
+                error_message=doc_errors[0] if doc_errors else str(exc),
+                finalize=True,
+            )
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+# ---------------- LOCAL SQLITE FALLBACK PATH ---------------- #
 
 def _package_wo_zip(job_id: str, job_dir: Path) -> str | None:
     with get_conn() as conn:
@@ -178,9 +337,38 @@ def enqueue_work_order_job(
     mode: str = "single",
     run_sync: bool = False,
 ) -> str:
+    used: set[str] = set()
+
+    if check_supabase_tables():
+        items: list[dict[str, Any]] = []
+        for idx, rec in enumerate(records):
+            ref = str(rec.get("reference_number") or f"WO_{idx + 1}").strip()
+            org = str(rec.get("organization_name") or f"Organization {idx + 1}").strip()
+            fbase = _unique_wo_base(ref, org, idx, used)
+            items.append(
+                {
+                    "payload": rec,
+                    "display_name": org,
+                    "reference_code": ref,
+                    "file_name": fbase,
+                    "metadata": {},
+                }
+            )
+        job_id, created_docs = supabase_repo.create_job_bundle(
+            document_type="work_order",
+            template_id=supabase_repo.HARVIK_WO_UUID,
+            template_name="HARVIK Work Order (Master)",
+            mode=mode,
+            items=items,
+        )
+        if run_sync or IS_VERCEL:
+            _execute_supabase_wo_job(job_id, created_docs)
+        else:
+            _wo_executor.submit(_execute_supabase_wo_job, job_id, created_docs)
+        return job_id
+
     job_id = uuid.uuid4().hex
     now = utc_now()
-    used: set[str] = set()
     doc_ids: list[str] = []
 
     with get_conn() as conn:
@@ -215,6 +403,16 @@ def enqueue_work_order_job(
 
 
 def retry_failed_work_order_job(job_id: str) -> int:
+    if check_supabase_tables():
+        failed_docs = supabase_repo.reset_failed_docs(job_id)
+        if not failed_docs:
+            return 0
+        if IS_VERCEL:
+            _execute_supabase_wo_job(job_id, failed_docs)
+        else:
+            _wo_executor.submit(_execute_supabase_wo_job, job_id, failed_docs)
+        return len(failed_docs)
+
     with get_conn() as conn:
         rows = conn.execute(
             "SELECT id FROM wo_documents WHERE job_id = ? AND status = 'failed'", (job_id,)
@@ -230,5 +428,8 @@ def retry_failed_work_order_job(job_id: str) -> int:
             "UPDATE wo_jobs SET status = 'running', completed_at = NULL, error_message = NULL WHERE id = ?",
             (job_id,),
         )
-    _wo_executor.submit(_execute_wo_job, job_id, doc_ids)
+    if IS_VERCEL:
+        _execute_wo_job(job_id, doc_ids)
+    else:
+        _wo_executor.submit(_execute_wo_job, job_id, doc_ids)
     return len(doc_ids)
