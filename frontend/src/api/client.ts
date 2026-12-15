@@ -6,6 +6,14 @@ import type {
   PreviewPageImage,
   SettingsData,
   Template,
+  TermsPreset,
+  WorkOrderDocument,
+  WorkOrderHealth,
+  WorkOrderItem,
+  WorkOrderJob,
+  WorkOrderParsedSpreadsheet,
+  WorkOrderPayload,
+  WorkOrderTerm,
 } from "../types";
 
 const BASE = "/api";
@@ -144,4 +152,89 @@ export const api = {
 
   jobZipUrl: (jobId: string, kind: "pdf" | "docx") =>
     `${BASE}/jobs/${encodeURIComponent(jobId)}/download-zip/${kind}`,
+
+  workOrders: {
+    health: () => request<WorkOrderHealth>("/work-orders/health"),
+    templatePreview: () => request<{ pages: PreviewPageImage[] }>("/work-orders/template/preview"),
+    calculate: (items: WorkOrderItem[]) =>
+      request<{ total_amount: number; total_formatted: string; amount_in_words: string }>(
+        "/work-orders/calculate",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(items),
+        }
+      ),
+    preview: (payload: WorkOrderPayload) =>
+      request<{
+        total_amount: number;
+        total_formatted: string;
+        amount_in_words: string;
+        validation: { valid: boolean; page_count: number; file_size: number };
+        pages: PreviewPageImage[];
+        reference_pages: PreviewPageImage[];
+      }>("/work-orders/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    parseBulk: async (file: File) => {
+      const fd = new FormData();
+      fd.append("file", file);
+      return request<WorkOrderParsedSpreadsheet>("/work-orders/parse-bulk", {
+        method: "POST",
+        body: fd,
+      });
+    },
+    generate: (records: WorkOrderPayload[], mode = "single") =>
+      request<WorkOrderJob>("/work-orders/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ records, mode }),
+      }),
+    listJobs: () => request<WorkOrderJob[]>("/work-orders/jobs"),
+    getJob: (jobId: string) =>
+      request<{ job: WorkOrderJob; documents: WorkOrderDocument[] }>(
+        `/work-orders/jobs/${encodeURIComponent(jobId)}`
+      ),
+    retryJob: (jobId: string) =>
+      request<{ retried_count: number; status: string }>(
+        `/work-orders/jobs/${encodeURIComponent(jobId)}/retry-failed`,
+        { method: "POST" }
+      ),
+    deleteJob: (jobId: string) =>
+      request<{ status: string }>(`/work-orders/jobs/${encodeURIComponent(jobId)}`, {
+        method: "DELETE",
+      }),
+    listDocuments: (search = "", jobId = "") => {
+      const p = new URLSearchParams();
+      if (search) p.set("search", search);
+      if (jobId) p.set("job_id", jobId);
+      const qs = p.toString();
+      return request<WorkOrderDocument[]>(`/work-orders/documents${qs ? `?${qs}` : ""}`);
+    },
+    previewDocument: (docId: string) =>
+      request<{ document: WorkOrderDocument; pages: PreviewPageImage[] }>(
+        `/work-orders/documents/${encodeURIComponent(docId)}/preview`
+      ),
+    deleteDocument: (docId: string) =>
+      request<{ status: string }>(`/work-orders/documents/${encodeURIComponent(docId)}`, {
+        method: "DELETE",
+      }),
+    downloadUrl: (docId: string) =>
+      `${BASE}/work-orders/documents/${encodeURIComponent(docId)}/download`,
+    zipUrl: (jobId: string) =>
+      `${BASE}/work-orders/jobs/${encodeURIComponent(jobId)}/download-zip`,
+    listPresets: () => request<TermsPreset[]>("/work-orders/terms-presets"),
+    savePreset: (name: string, terms_conditions: WorkOrderTerm[]) =>
+      request<TermsPreset>("/work-orders/terms-presets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, terms_conditions }),
+      }),
+    deletePreset: (presetId: string) =>
+      request<{ status: string }>(`/work-orders/terms-presets/${encodeURIComponent(presetId)}`, {
+        method: "DELETE",
+      }),
+  },
 };

@@ -72,6 +72,48 @@ def init_db() -> None:
 
             CREATE INDEX IF NOT EXISTS idx_docs_job ON documents(job_id);
             CREATE INDEX IF NOT EXISTS idx_docs_name ON documents(candidate_name);
+
+            CREATE TABLE IF NOT EXISTS wo_jobs (
+                id TEXT PRIMARY KEY,
+                mode TEXT NOT NULL,
+                status TEXT NOT NULL,
+                total_count INTEGER NOT NULL DEFAULT 0,
+                success_count INTEGER NOT NULL DEFAULT 0,
+                failed_count INTEGER NOT NULL DEFAULT 0,
+                zip_pdf_path TEXT,
+                error_message TEXT,
+                created_at TEXT NOT NULL,
+                completed_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS wo_documents (
+                id TEXT PRIMARY KEY,
+                job_id TEXT NOT NULL,
+                reference_number TEXT NOT NULL DEFAULT '',
+                organization_name TEXT NOT NULL DEFAULT '',
+                filename_base TEXT NOT NULL,
+                total_amount REAL NOT NULL DEFAULT 0,
+                total_formatted TEXT NOT NULL DEFAULT '0',
+                amount_in_words TEXT NOT NULL DEFAULT '',
+                payload_json TEXT NOT NULL DEFAULT '{}',
+                pdf_path TEXT,
+                status TEXT NOT NULL,
+                error_message TEXT,
+                page_count INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(job_id) REFERENCES wo_jobs(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_wo_docs_job ON wo_documents(job_id);
+            CREATE INDEX IF NOT EXISTS idx_wo_docs_org ON wo_documents(organization_name);
+
+            CREATE TABLE IF NOT EXISTS wo_terms_presets (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                terms_json TEXT NOT NULL,
+                is_default INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
             """
         )
         for key, val in DEFAULT_SETTINGS.items():
@@ -79,6 +121,25 @@ def init_db() -> None:
                 "INSERT OR IGNORE INTO settings(key, value_json) VALUES (?, ?)",
                 (key, json.dumps(val)),
             )
+        default_terms_preset = [
+            {
+                "kind": "numbered",
+                "label": "Project Duration:",
+                "text": "180 Days (extendable up to 365 days, if required).",
+            },
+            {
+                "kind": "numbered",
+                "label": "Payment Terms:",
+                "text": "100% on completion of project.",
+            },
+        ]
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO wo_terms_presets(id, name, terms_json, is_default, created_at)
+            VALUES ('default-harvik-wo', 'Harvik Standard (Default)', ?, 1, ?)
+            """,
+            (json.dumps(default_terms_preset), utc_now()),
+        )
 
 
 @contextmanager

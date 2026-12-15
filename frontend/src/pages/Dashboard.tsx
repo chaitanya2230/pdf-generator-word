@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   ArrowRight,
+  Briefcase,
   CheckCircle2,
   Download,
   FilePlus2,
@@ -61,6 +62,87 @@ export const Dashboard: React.FC<Props> = ({ onNavigate }) => {
             <Sparkles className="h-4 w-4" />
             Quick Generate
           </button>
+        </div>
+      </div>
+
+      {/* Two Independent Generator Modules */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div className="rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm">
+          <div className="flex items-start justify-between">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+                <FilePlus2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  A. Internship Offer Letter Generator
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Master DOCX + 3-page PDF structure • Preserves stamp, signature & watermark
+                </p>
+              </div>
+            </div>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2.5">
+            <button
+              onClick={() => onNavigate("create")}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-brand-600"
+            >
+              Create Offer Letter
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+            <button
+              onClick={() => onNavigate("bulk")}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Bulk Excel/CSV
+            </button>
+            <button
+              onClick={() => onNavigate("documents")}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Download Center
+            </button>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-brand-200/80 bg-white p-6 shadow-sm">
+          <div className="flex items-start justify-between">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-700 text-white">
+                <Briefcase className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  B. Work Order Generator
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Master PDF Harvik_WO_02.pdf • Dynamic deliverables, INR totals & words
+                </p>
+              </div>
+            </div>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2.5">
+            <button
+              onClick={() => onNavigate("wo-create")}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-brand-600"
+            >
+              Create Work Order
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+            <button
+              onClick={() => onNavigate("wo-bulk")}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Bulk Work Orders
+            </button>
+            <button
+              onClick={() => onNavigate("wo-history")}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Work Order History
+            </button>
+          </div>
         </div>
       </div>
 

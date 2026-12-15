@@ -41,6 +41,7 @@ from .models import (
     SettingsUpdate,
     TemplateOut,
 )
+from .routers.work_orders import router as work_orders_router
 from .services.ai_service import suggest_column_mapping
 from .services.data_importer import parse_spreadsheet_bytes
 from .services.docx_engine import inspect_docx_template, render_docx_from_template
@@ -134,6 +135,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(work_orders_router)
 
 
 def _row_to_template(r) -> TemplateOut:

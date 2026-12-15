@@ -5,6 +5,9 @@ export type NavPage =
   | "bulk"
   | "documents"
   | "history"
+  | "wo-create"
+  | "wo-bulk"
+  | "wo-history"
   | "settings";
 
 export interface Template {
@@ -88,4 +91,100 @@ export interface SettingsData {
   ai_api_key: string;
   ai_api_key_configured?: boolean;
   engines: { libreoffice: boolean; word_com: boolean };
+}
+
+export interface AttnContact {
+  name: string;
+  designation: string;
+  department: string;
+  institution_campus: string;
+  role: string;
+}
+
+export interface WorkOrderItem {
+  sno: string;
+  description: string;
+  amount: string;
+}
+
+export interface WorkOrderTerm {
+  kind: "numbered" | "paragraph";
+  label: string;
+  text: string;
+}
+
+export interface TermsPreset {
+  id: string;
+  name: string;
+  terms_conditions: WorkOrderTerm[];
+  is_default: boolean;
+  created_at: string;
+}
+
+export interface WorkOrderPayload {
+  date: string;
+  place: string;
+  reference_number: string;
+  organization_name: string;
+  recipient_address: string;
+  attn_contacts: AttnContact[];
+  subject: string;
+  greeting: string;
+  intro_paragraph: string;
+  project_title: string;
+  project_description: string;
+  items: WorkOrderItem[];
+  terms_conditions: WorkOrderTerm[];
+}
+
+export interface WorkOrderHealth {
+  status: string;
+  master_pdf_exists: boolean;
+  assets_ok: boolean;
+  assets: Record<string, { filename: string; exists: boolean; size: number }>;
+  defaults: WorkOrderPayload;
+  default_terms: WorkOrderTerm[];
+}
+
+export interface WorkOrderJob {
+  id: string;
+  mode: string;
+  status: "queued" | "running" | "completed" | "partial" | "failed";
+  total_count: number;
+  success_count: number;
+  failed_count: number;
+  has_zip_pdf: boolean;
+  error_message?: string | null;
+  created_at: string;
+  completed_at?: string | null;
+}
+
+export interface WorkOrderDocument {
+  id: string;
+  job_id: string;
+  reference_number: string;
+  organization_name: string;
+  filename_base: string;
+  total_amount: number;
+  total_formatted: string;
+  amount_in_words: string;
+  status: "pending" | "completed" | "failed";
+  error_message?: string | null;
+  page_count: number;
+  has_pdf: boolean;
+  payload: WorkOrderPayload;
+  created_at: string;
+}
+
+export interface WorkOrderParsedSpreadsheet {
+  filename: string;
+  raw_row_count: number;
+  work_order_count: number;
+  columns: string[];
+  work_orders: (WorkOrderPayload & {
+    total_amount: number;
+    total_formatted: string;
+    amount_in_words: string;
+  })[];
+  missing_issues: { row: number; missing_fields: string[] }[];
 }

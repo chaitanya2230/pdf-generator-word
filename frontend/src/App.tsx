@@ -8,6 +8,9 @@ import { GeneratedDocuments } from "./pages/GeneratedDocuments";
 import { GenerationHistory } from "./pages/GenerationHistory";
 import { Settings } from "./pages/Settings";
 import { TemplateLibrary } from "./pages/TemplateLibrary";
+import { WorkOrderBulk } from "./pages/WorkOrderBulk";
+import { WorkOrderCreate } from "./pages/WorkOrderCreate";
+import { WorkOrderHistory } from "./pages/WorkOrderHistory";
 import type { HealthInfo, NavPage } from "./types";
 
 export function App() {
@@ -32,6 +35,12 @@ export function App() {
         return <GeneratedDocuments />;
       case "history":
         return <GenerationHistory />;
+      case "wo-create":
+        return <WorkOrderCreate />;
+      case "wo-bulk":
+        return <WorkOrderBulk />;
+      case "wo-history":
+        return <WorkOrderHistory />;
       case "settings":
         return <Settings health={health} />;
     }

@@ -1,6 +1,7 @@
 # Node / Frontend
 frontend/node_modules/
 frontend/dist/
+frontend/*.tsbuildinfo
 
 # Python
 **/__pycache__/
@@ -9,10 +10,12 @@ frontend/dist/
 .venv/
 venv/
 .env
+.env.*
 
 # Runtime storage & generated artifacts
 backend/storage/smartdoc.db
 backend/storage/generated/
+backend/storage/work_orders/
 backend/storage/tmp/
 backend/storage/templates/
 

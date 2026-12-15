@@ -1,5 +1,6 @@
 import React from "react";
 import {
+  Briefcase,
   FilePlus2,
   Files,
   FolderKanban,
@@ -19,14 +20,18 @@ interface LayoutProps {
   children: React.ReactNode;
 }
 
-const NAV_ITEMS: { id: NavPage; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { id: "create", label: "Create Document", icon: FilePlus2 },
+const INTERNSHIP_NAV: { id: NavPage; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: "create", label: "Create Offer Letter", icon: FilePlus2 },
   { id: "templates", label: "Template Library", icon: Layers },
   { id: "bulk", label: "Bulk Generation", icon: FolderKanban },
   { id: "documents", label: "Generated Documents", icon: Files },
   { id: "history", label: "Generation History", icon: History },
-  { id: "settings", label: "Settings", icon: Settings },
+];
+
+const WORK_ORDER_NAV: { id: NavPage; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: "wo-create", label: "Create Work Order", icon: Briefcase },
+  { id: "wo-bulk", label: "Bulk Work Orders", icon: FolderKanban },
+  { id: "wo-history", label: "Work Order History", icon: History },
 ];
 
 export const Layout: React.FC<LayoutProps> = ({ activePage, onNavigate, health, children }) => {
@@ -51,25 +56,86 @@ export const Layout: React.FC<LayoutProps> = ({ activePage, onNavigate, health, 
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 px-3 py-4">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activePage === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => onNavigate(item.id)}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13.5px] font-medium transition ${
-                  active
-                    ? "bg-brand-50 text-brand-700"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                }`}
-              >
-                <Icon className={`h-4 w-4 ${active ? "text-brand-600" : "text-slate-400"}`} />
-                {item.label}
-              </button>
-            );
-          })}
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+          <div>
+            <button
+              onClick={() => onNavigate("dashboard")}
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13.5px] font-medium transition ${
+                activePage === "dashboard"
+                  ? "bg-brand-50 text-brand-700"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              }`}
+            >
+              <LayoutDashboard
+                className={`h-4 w-4 ${activePage === "dashboard" ? "text-brand-600" : "text-slate-400"}`}
+              />
+              Dashboard
+            </button>
+          </div>
+
+          <div className="space-y-1">
+            <div className="px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+              Internship Offer Letter
+            </div>
+            {INTERNSHIP_NAV.map((item) => {
+              const Icon = item.icon;
+              const active = activePage === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => onNavigate(item.id)}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13.5px] font-medium transition ${
+                    active
+                      ? "bg-brand-50 text-brand-700"
+                      : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                  }`}
+                >
+                  <Icon className={`h-4 w-4 ${active ? "text-brand-600" : "text-slate-400"}`} />
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="space-y-1">
+            <div className="px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+              Work Order Generator
+            </div>
+            {WORK_ORDER_NAV.map((item) => {
+              const Icon = item.icon;
+              const active = activePage === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => onNavigate(item.id)}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13.5px] font-medium transition ${
+                    active
+                      ? "bg-brand-50 text-brand-700"
+                      : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                  }`}
+                >
+                  <Icon className={`h-4 w-4 ${active ? "text-brand-600" : "text-slate-400"}`} />
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="pt-1">
+            <button
+              onClick={() => onNavigate("settings")}
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13.5px] font-medium transition ${
+                activePage === "settings"
+                  ? "bg-brand-50 text-brand-700"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              }`}
+            >
+              <Settings
+                className={`h-4 w-4 ${activePage === "settings" ? "text-brand-600" : "text-slate-400"}`}
+              />
+              Settings
+            </button>
+          </div>
         </nav>
 
         {/* System Status Footer */}
