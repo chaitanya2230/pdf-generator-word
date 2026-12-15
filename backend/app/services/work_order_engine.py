@@ -206,8 +206,25 @@ def _load_fonts(page: pymupdf.Page) -> _FontPack:
             italic_font=pymupdf.Font(fontfile=str(ital_path)),
         )
 
-    # Bundled DejaVuSans Unicode fonts for Linux / Vercel serverless (supports ₹, •, –)
+    # Bundled Carlito (100% Calibri metric-compatible, SIL OFL) for Linux / Vercel serverless
     bundled_dir = Path(__file__).resolve().parent.parent / "fonts"
+    ca_reg = bundled_dir / "Carlito-Regular.ttf"
+    ca_bold = bundled_dir / "Carlito-Bold.ttf"
+    ca_ital = bundled_dir / "Carlito-Italic.ttf"
+    if ca_reg.is_file() and ca_bold.is_file() and ca_ital.is_file():
+        page.insert_font(fontname="CarlitoReg", fontfile=str(ca_reg))
+        page.insert_font(fontname="CarlitoBold", fontfile=str(ca_bold))
+        page.insert_font(fontname="CarlitoItal", fontfile=str(ca_ital))
+        return _FontPack(
+            reg_name="CarlitoReg",
+            bold_name="CarlitoBold",
+            italic_name="CarlitoItal",
+            reg_font=pymupdf.Font(fontfile=str(ca_reg)),
+            bold_font=pymupdf.Font(fontfile=str(ca_bold)),
+            italic_font=pymupdf.Font(fontfile=str(ca_ital)),
+        )
+
+    # Secondary DejaVuSans fallback
     dv_reg = bundled_dir / "DejaVuSans.ttf"
     dv_bold = bundled_dir / "DejaVuSans-Bold.ttf"
     dv_ital = bundled_dir / "DejaVuSans-Oblique.ttf"
@@ -374,10 +391,10 @@ def render_work_order_pdf(
     amount_words = indian_amount_in_words(total_amt)
 
     SZ = 11.04
-    LINE_H = 13.5
+    LINE_H = 13.48
 
-    # 1. Date & Place (right-aligned)
-    y = 146.5
+    # 1. Date & Place (right-aligned, matching Harvik_WO_02.pdf exact baselines)
+    y = 145.94
     if wo_date:
         txt = f"Date: {wo_date}"
         w = fonts.bold_font.text_length(txt, fontsize=SZ)
@@ -389,7 +406,7 @@ def render_work_order_pdf(
         page.insert_text((RIGHT_X - w, y), txt, fontsize=SZ, fontname=fonts.bold_name, color=COLOR_NAVY)
 
     # 2. Ref & Recipient block
-    y = 181.3
+    y = 180.74
     page.insert_text((LEFT_X, y), f"Ref: {ref_no}", fontsize=SZ, fontname=fonts.bold_name, color=COLOR_BLACK)
     y += 17.4
     page.insert_text((LEFT_X, y), "To,", fontsize=SZ, fontname=fonts.bold_name, color=COLOR_BLACK)
@@ -400,14 +417,14 @@ def render_work_order_pdf(
     for line in _wrap_text(recipient_addr, fonts.reg_font, SZ, RIGHT_X - LEFT_X):
         if line:
             page.insert_text((LEFT_X, y), line, fontsize=SZ, fontname=fonts.reg_name, color=COLOR_BLACK)
-        y += 14.4
+        y += 14.5
 
-    # 3. Attn block
+    # 3. Attn block (exact +16.3pt paragraph gap after recipient address -> y=273.37 baseline)
     attn_raw_lines = _format_attn_lines(attn_contacts)
     attn_x = 86.4
     attn_w = RIGHT_X - attn_x
     if attn_raw_lines:
-        y += 3.0
+        y += 16.3
         page.insert_text((LEFT_X, y), "Attn:", fontsize=SZ, fontname=fonts.bold_name, color=COLOR_NAVY)
         for idx, raw_line in enumerate(attn_raw_lines):
             wrapped = _wrap_text(raw_line, fonts.reg_font, SZ, attn_w)
@@ -415,23 +432,23 @@ def render_work_order_pdf(
                 page.insert_text((attn_x, y), wline, fontsize=SZ, fontname=fonts.reg_name, color=COLOR_BLACK)
                 y += LINE_H
             if idx % 2 == 1 and idx < len(attn_raw_lines) - 1:
-                y += 2.5
+                y += 2.9
 
-    # 4. Subject
-    y += 7.5
+    # 4. Subject (matching Harvik_WO_02.pdf y0=329.33 baseline=338.17)
+    y += 8.0
     sub_text = subject if subject.lower().startswith("sub:") else f"Sub: {subject}"
     for line in _wrap_text(sub_text, fonts.bold_font, SZ, RIGHT_X - LEFT_X):
         page.insert_text((LEFT_X, y), line, fontsize=SZ, fontname=fonts.bold_name, color=COLOR_NAVY)
         y += LINE_H
 
-    # Grey horizontal divider
-    y -= 6.5
+    # Grey horizontal divider (y=360.05 in Harvik_WO_02.pdf)
+    y = y - LINE_H + 8.44
     page.draw_rect(pymupdf.Rect(RULE_LEFT, y, RULE_RIGHT, y + 0.48), color=None, fill=COLOR_GRAY_RULE)
-    y += 19.0
+    y += 19.5
 
-    # 5. Greeting & Project Introduction
+    # 5. Greeting & Project Introduction (y0=370.73 -> baseline 379.57)
     page.insert_text((LEFT_X, y), greeting, fontsize=SZ, fontname=fonts.reg_name, color=COLOR_BLACK)
-    y += 18.0
+    y += 18.4
 
     # Compose project paragraph preserving exact Harvik_WO_02 phrasing
     full_intro = intro_para.replace("{{project_title}}", project_title)
@@ -447,17 +464,17 @@ def render_work_order_pdf(
         page.insert_text((LEFT_X, y), line, fontsize=SZ, fontname=fonts.reg_name, color=COLOR_BLACK)
         y += LINE_H
 
-    y += 4.0
+    # Table starts 10.5pt below last intro baseline (y=435.31 in Harvik_WO_02.pdf)
+    y = y - LINE_H + 10.5
 
     # 6. Work Description & Amount Table
     def draw_table_header(p: pymupdf.Page, top_y: float) -> float:
-        hdr_h = 21.8
+        hdr_h = 22.32
         hdr_rect = pymupdf.Rect(COL_SNO_X0, top_y, COL_AMT_X1, top_y + hdr_h)
-        p.draw_rect(hdr_rect, color=COLOR_BLUE_RULE, fill=COLOR_NAVY, width=0.5)
-        # Vertical dividers
-        p.draw_line((COL_SNO_X1, top_y), (COL_SNO_X1, top_y + hdr_h), color=COLOR_BLUE_RULE, width=0.5)
-        p.draw_line((COL_AMT_X0, top_y), (COL_AMT_X0, top_y + hdr_h), color=COLOR_BLUE_RULE, width=0.5)
-        ty = top_y + 14.8
+        p.draw_rect(hdr_rect, color=COLOR_BLUE_RULE, fill=COLOR_NAVY, width=0.48)
+        p.draw_line((COL_SNO_X1, top_y), (COL_SNO_X1, top_y + hdr_h), color=COLOR_BLUE_RULE, width=0.48)
+        p.draw_line((COL_AMT_X0, top_y), (COL_AMT_X0, top_y + hdr_h), color=COLOR_BLUE_RULE, width=0.48)
+        ty = top_y + 15.55
         p.insert_text((61.0, ty), "S.No.", fontsize=SZ, fontname=fonts.bold_name, color=COLOR_WHITE)
         p.insert_text((101.7, ty), "Work Description", fontsize=SZ, fontname=fonts.bold_name, color=COLOR_WHITE)
         amt_hdr = "Amount (INR)"
@@ -467,20 +484,20 @@ def render_work_order_pdf(
 
     y = draw_table_header(page, y)
 
-    desc_max_w = COL_AMT_X0 - 101.7 - 8.0
+    desc_max_w = COL_AMT_X0 - 101.7 - 6.0
     for item in items:
         desc_lines = _wrap_text(item["description"], fonts.reg_font, SZ, desc_max_w)
-        row_h = max(22.0, 10.0 + len(desc_lines) * LINE_H + 5.0)
+        row_h = max(22.0, 6.1 + len(desc_lines) * LINE_H + 1.8)
         if y + row_h > BODY_MAX_Y - 30:
             page = new_continuation_page()
             y = draw_table_header(page, 146.5)
 
         row_rect = pymupdf.Rect(COL_SNO_X0, y, COL_AMT_X1, y + row_h)
-        page.draw_rect(row_rect, color=COLOR_BLUE_RULE, fill=None, width=0.5)
-        page.draw_line((COL_SNO_X1, y), (COL_SNO_X1, y + row_h), color=COLOR_BLUE_RULE, width=0.5)
-        page.draw_line((COL_AMT_X0, y), (COL_AMT_X0, y + row_h), color=COLOR_BLUE_RULE, width=0.5)
+        page.draw_rect(row_rect, color=COLOR_BLUE_RULE, fill=None, width=0.48)
+        page.draw_line((COL_SNO_X1, y), (COL_SNO_X1, y + row_h), color=COLOR_BLUE_RULE, width=0.48)
+        page.draw_line((COL_AMT_X0, y), (COL_AMT_X0, y + row_h), color=COLOR_BLUE_RULE, width=0.48)
 
-        text_y = y + 14.8
+        text_y = y + 15.0
         page.insert_text((66.1, text_y), item["sno"], fontsize=SZ, fontname=fonts.reg_name, color=COLOR_BLACK)
         for dl_i, dline in enumerate(desc_lines):
             page.insert_text(
@@ -501,15 +518,15 @@ def render_work_order_pdf(
         y += row_h
 
     # Total Row (#EAF1F8 fill)
-    tot_h = 22.0
+    tot_h = 22.44
     if y + tot_h > BODY_MAX_Y:
         page = new_continuation_page()
         y = 146.5
     tot_rect = pymupdf.Rect(COL_SNO_X0, y, COL_AMT_X1, y + tot_h)
-    page.draw_rect(tot_rect, color=COLOR_BLUE_RULE, fill=COLOR_TOTAL_BG, width=0.5)
-    page.draw_line((COL_SNO_X1, y), (COL_SNO_X1, y + tot_h), color=COLOR_BLUE_RULE, width=0.5)
-    page.draw_line((COL_AMT_X0, y), (COL_AMT_X0, y + tot_h), color=COLOR_BLUE_RULE, width=0.5)
-    ty = y + 15.0
+    page.draw_rect(tot_rect, color=COLOR_BLUE_RULE, fill=COLOR_TOTAL_BG, width=0.48)
+    page.draw_line((COL_SNO_X1, y), (COL_SNO_X1, y + tot_h), color=COLOR_BLUE_RULE, width=0.48)
+    page.draw_line((COL_AMT_X0, y), (COL_AMT_X0, y + tot_h), color=COLOR_BLUE_RULE, width=0.48)
+    ty = y + 15.55
     page.insert_text((101.7, ty), "Total Amount", fontsize=SZ, fontname=fonts.bold_name, color=COLOR_NAVY)
     tw = fonts.bold_font.text_length(total_formatted, fontsize=SZ)
     page.insert_text((555.9 - tw, ty), total_formatted, fontsize=SZ, fontname=fonts.bold_name, color=COLOR_NAVY)
@@ -520,7 +537,7 @@ def render_work_order_pdf(
         page = new_continuation_page()
         y = 146.5
 
-    y += 16.5
+    y += 16.04
     words_line = f"(Amount in words: {amount_words})"
     for line in _wrap_text(words_line, fonts.italic_font, SZ, RIGHT_X - LEFT_X):
         if y > BODY_MAX_Y - 12:
@@ -542,11 +559,11 @@ def render_work_order_pdf(
             page = new_continuation_page()
             y = 146.5
 
-        y += 9.0
+        y += 9.8
         page.insert_text((LEFT_X, y), "Terms & Conditions:", fontsize=SZ, fontname=fonts.bold_name, color=COLOR_NAVY)
         y += 4.5
         page.draw_rect(pymupdf.Rect(RULE_LEFT, y, RULE_RIGHT, y + 0.48), color=None, fill=COLOR_BLUE_RULE)
-        y += 16.0
+        y += 15.6
 
         num_counter = 0
         for term in terms_list:
@@ -575,17 +592,14 @@ def render_work_order_pdf(
             term_max_w = RIGHT_X - term_x
             if label:
                 lw = fonts.bold_font.text_length(label, fontsize=SZ)
-                first_line_max = max(40.0, term_max_w - lw - 3.5)
-                # Split first line cleanly after label, wrap remaining words at term_x
+                first_line_max = max(40.0, term_max_w - lw - 2.6)
                 words = body_txt.split()
-                first_words: list[str] = []
-                rest_idx = 0
                 cur_line = ""
+                rest_idx = 0
                 for w_i, w in enumerate(words):
                     cand = f"{cur_line} {w}".strip()
                     if fonts.reg_font.text_length(cand, fontsize=SZ) <= first_line_max:
                         cur_line = cand
-                        first_words.append(w)
                         rest_idx = w_i + 1
                     else:
                         break
@@ -593,12 +607,11 @@ def render_work_order_pdf(
                 cont_lines = _wrap_text(remaining_text, fonts.reg_font, SZ, term_max_w) if remaining_text else []
                 total_lines = 1 + len(cont_lines)
             else:
-                first_words = []
                 cur_line = ""
                 cont_lines = _wrap_text(body_txt, fonts.reg_font, SZ, term_max_w)
                 total_lines = max(1, len(cont_lines))
 
-            needed_h = max(15.3, total_lines * LINE_H + 2.5)
+            needed_h = max(15.3, total_lines * LINE_H + 1.9)
             if y + needed_h > BODY_MAX_Y:
                 page = new_continuation_page()
                 y = 146.5
@@ -608,30 +621,28 @@ def render_work_order_pdf(
                 page.insert_text((term_x, y), label, fontsize=SZ, fontname=fonts.bold_name, color=COLOR_NAVY)
                 if cur_line:
                     lw = fonts.bold_font.text_length(label, fontsize=SZ)
-                    page.insert_text((term_x + lw + 3.5, y), cur_line, fontsize=SZ, fontname=fonts.reg_name, color=COLOR_BLACK)
+                    page.insert_text((term_x + lw + 2.6, y), cur_line, fontsize=SZ, fontname=fonts.reg_name, color=COLOR_BLACK)
                 y += LINE_H
                 for cl in cont_lines:
                     page.insert_text((term_x, y), cl, fontsize=SZ, fontname=fonts.reg_name, color=COLOR_BLACK)
                     y += LINE_H
-                y += 1.8
+                y += 1.9
             else:
                 for cl in cont_lines:
                     page.insert_text((term_x, y), cl, fontsize=SZ, fontname=fonts.reg_name, color=COLOR_BLACK)
                     y += LINE_H
-                y += 1.8
+                y += 1.9
 
-    # 8. Signature & Stamp Block (never overlaps terms or footer)
-    # Stamp extends from (y - 11.0) to (y + 52.18) relative to Signature baseline,
-    # plus 22pt spacing before Signature -> reserve 80pt clearance above BODY_MAX_Y.
+    # 8. Signature & Stamp Block (y=633.22 y0 -> baseline 642.06 in Harvik_WO_02.pdf)
     if y + 78.0 > BODY_MAX_Y:
         page = new_continuation_page()
         y = 146.5
 
-    y += 22.0
+    y += 23.5
     page.insert_text((LEFT_X, y), "Signature:", fontsize=SZ, fontname=fonts.bold_name, color=COLOR_NAVY)
 
-    sig_rect = pymupdf.Rect(96.32, y + 11.0, 266.48, y + 39.0)
-    stamp_rect = pymupdf.Rect(276.15, y - 11.0, 341.44, y + 52.18)
+    sig_rect = pymupdf.Rect(96.32, y + 11.2, 266.48, y + 39.2)
+    stamp_rect = pymupdf.Rect(276.15, y - 10.8, 341.44, y + 52.4)
     page.insert_image(sig_rect, filename=str(asset_paths["signature"]), keep_proportion=True)
     page.insert_image(stamp_rect, filename=str(asset_paths["stamp"]), keep_proportion=True)
 

@@ -226,13 +226,13 @@ def _make_hr_paragraph(color: str = COLOR_GRAY_RULE, space_before_pt: float = 4,
 def _make_section_heading(title: str, *, space_before_pt: float = 9.0, page_break_before: bool = False) -> ET._Element:
     p = _make_p(
         space_before_pt=space_before_pt,
-        space_after_pt=4.5,
-        line_pt=14.0,
+        space_after_pt=3.6,
+        line_pt=13.0,
         left_pt=14.4,
         right_pt=13.0,
         bottom_border_color=COLOR_BLUE_RULE,
         bottom_border_sz=4,
-        bottom_border_space=3,
+        bottom_border_space=2,
         keep_next=True,
         page_break_before=page_break_before,
     )
@@ -260,9 +260,9 @@ def _make_bullet(text: str, *, space_after_pt: float = 2.5) -> ET._Element:
     tab.set(f"{W}val", "left")
     tab.set(f"{W}pos", str(int(round(50.4 * PT_TO_TWIPS))))
 
-    _add_run(p, "●", bold=False, color=COLOR_BLACK, size_pt=9.5, font="Times New Roman")
+    _add_run(p, "●", bold=False, color=COLOR_BLACK, size_pt=10.0, font="Times New Roman")
     r_tab = ET.SubElement(p, f"{W}r")
-    r_tab.append(_make_rpr(color=COLOR_BLACK, size_pt=9.5, font="Arial"))
+    r_tab.append(_make_rpr(color=COLOR_BLACK, size_pt=10.0, font="Arial"))
     ET.SubElement(r_tab, f"{W}tab")
     _add_run(p, text, bold=True, color=COLOR_NAVY, size_pt=11.0)
     return p
@@ -349,7 +349,8 @@ def _patch_header_with_blue_rule_and_watermark(
     ww, wh = watermark_size
     wm_h_pt = wm_w_pt * (wh / ww) if ww else 103.49
     wm_x_pt = (612.0 - wm_w_pt) / 2.0  # centered on 612pt letter width -> 83.375pt
-    wm_y_pt = 360.04
+    # Center vertically inside the reference watermark box (360.04..463.53 -> center 411.785)
+    wm_y_pt = 411.785 - (wm_h_pt / 2.0)
 
     wm_run = copy.deepcopy(watermark_anchor_el.find(f"{W}r"))
     for anchor in wm_run.iter(f"{WP}anchor"):
@@ -461,8 +462,8 @@ def build_harvik_master_template(
     final_sect = copy.deepcopy(orig_elements[25])
     pg_mar = final_sect.find(f"{W}pgMar")
     if pg_mar is not None:
-        # 2020 twips = 101 pt top margin so page 2 and 3 headings sit cleanly below header rule (96.5pt)
-        pg_mar.set(f"{W}top", "2020")
+        # 1995 twips = 99.75 pt top margin matching NK INTERNSHIP.pdf Page 3 heading (y=99.74pt)
+        pg_mar.set(f"{W}top", "1995")
     # Ensure headerReference & footerReference are present in final sectPr
     if final_sect.find(f"{W}headerReference") is None:
         href = ET.Element(f"{W}headerReference")
@@ -480,7 +481,7 @@ def build_harvik_master_template(
         body.remove(child)
 
     # ================= PAGE 1 – OFFER LETTER =================
-    p = _make_p(space_before_pt=2.0, space_after_pt=4.0, align="right", left_pt=14.4, right_pt=14.4)
+    p = _make_p(space_before_pt=1.5, space_after_pt=4.0, align="right", left_pt=14.4, right_pt=14.4)
     _add_run(p, "Date: {{offer_date}}", bold=True, color=COLOR_NAVY, size_pt=11.0)
     body.append(p)
 
@@ -488,37 +489,37 @@ def build_harvik_master_template(
     _add_run(p, "Place: {{place}}", bold=True, color=COLOR_NAVY, size_pt=11.0)
     body.append(p)
 
-    p = _make_p(space_before_pt=0, space_after_pt=4.5, left_pt=14.4, right_pt=14.4)
+    p = _make_p(space_before_pt=0, space_after_pt=4.0, left_pt=14.4, right_pt=14.4)
     _add_run(p, "Offer Reference: {{offer_reference}}", bold=True, color=COLOR_BLACK, size_pt=9.5)
     body.append(p)
 
-    p = _make_p(space_before_pt=0, space_after_pt=2.5, left_pt=14.4, right_pt=14.4)
+    p = _make_p(space_before_pt=0, space_after_pt=1.5, left_pt=14.4, right_pt=14.4)
     _add_run(p, "To,", bold=True, color=COLOR_BLACK, size_pt=11.0)
     body.append(p)
 
-    p = _make_p(space_before_pt=0, space_after_pt=1.5, left_pt=14.4, right_pt=14.4)
+    p = _make_p(space_before_pt=0, space_after_pt=1.0, left_pt=14.4, right_pt=14.4)
     _add_run(p, "{{candidate_name}}", bold=True, color=COLOR_TEXT, size_pt=11.0)
     body.append(p)
 
-    p = _make_p(space_before_pt=0, space_after_pt=5.5, left_pt=14.4, right_pt=14.4)
+    p = _make_p(space_before_pt=0, space_after_pt=4.0, left_pt=14.4, right_pt=14.4)
     _add_run(p, "{{candidate_address}}", bold=False, color=COLOR_TEXT, size_pt=11.0)
     body.append(p)
 
-    p = _make_p(space_before_pt=0, space_after_pt=5.0, left_pt=14.4, right_pt=14.4)
+    p = _make_p(space_before_pt=0, space_after_pt=5.5, left_pt=14.4, right_pt=14.4)
     _add_run(p, "Subject: ", bold=True, color=COLOR_NAVY, size_pt=11.5)
     _add_run(p, "Internship Offer Letter", bold=True, underline=True, color=COLOR_NAVY, size_pt=11.5)
     body.append(p)
 
-    # Thin grey separator under Subject
-    body.append(_make_hr_paragraph(COLOR_GRAY_RULE, space_before_pt=5.0, space_after_pt=14.0))
+    # Thin grey separator under Subject (places "Dear ..." at y=259.37pt matching NK INTERNSHIP.pdf)
+    body.append(_make_hr_paragraph(COLOR_GRAY_RULE, space_before_pt=11.0, space_after_pt=28.0))
 
-    p = _make_p(space_before_pt=2.0, space_after_pt=6.0, left_pt=14.4, right_pt=14.4)
+    p = _make_p(space_before_pt=0.0, space_after_pt=5.0, left_pt=14.4, right_pt=14.4)
     _add_run(p, "Dear ", bold=False, color=COLOR_TEXT, size_pt=11.0)
     _add_run(p, "{{candidate_name}}", bold=True, color=COLOR_TEXT, size_pt=11.0)
     _add_run(p, ",", bold=False, color=COLOR_TEXT, size_pt=11.0)
     body.append(p)
 
-    p = _make_p(space_before_pt=0, space_after_pt=6.0, left_pt=14.4, right_pt=14.4)
+    p = _make_p(space_before_pt=0, space_after_pt=5.5, left_pt=14.4, right_pt=11.0)
     _add_run(p, "We are pleased to offer you an internship with ", color=COLOR_TEXT, size_pt=11.0)
     _add_run(p, "HarvikTechnologies Private Limited", bold=True, color=COLOR_NAVY, size_pt=11.0)
     _add_run(p, " for the position of ", color=COLOR_TEXT, size_pt=11.0)
@@ -534,14 +535,14 @@ def build_harvik_master_template(
     body.append(p)
 
     # Section 1: Internship Details
-    body.append(_make_section_heading("1.  Internship Details", space_before_pt=10.0))
-    body.append(_make_bullet("Start Date: {{internship_start_date}}"))
-    body.append(_make_bullet("End Date: {{internship_end_date}}"))
-    body.append(_make_bullet("Work Location: {{work_location}}"))
-    body.append(_make_bullet("Working Hours: {{working_hours}}"))
+    body.append(_make_section_heading("1.  Internship Details", space_before_pt=10.5))
+    body.append(_make_bullet("Start Date: {{internship_start_date}}", space_after_pt=2.0))
+    body.append(_make_bullet("End Date: {{internship_end_date}}", space_after_pt=2.0))
+    body.append(_make_bullet("Work Location: {{work_location}}", space_after_pt=2.0))
+    body.append(_make_bullet("Working Hours: {{working_hours}}", space_after_pt=2.0))
     body.append(_make_bullet("Stipend: {{stipend}}", space_after_pt=4.5))
 
-    p = _make_p(space_before_pt=0, space_after_pt=6.0, left_pt=14.4, right_pt=14.4)
+    p = _make_p(space_before_pt=0, space_after_pt=5.0, left_pt=14.4, right_pt=11.0)
     _add_run(
         p,
         "The internship shall be for a fixed duration as mentioned above unless terminated earlier in accordance with the terms of this letter.",
@@ -552,8 +553,8 @@ def build_harvik_master_template(
     body.append(p)
 
     # Section 2: Nature of Engagement
-    body.append(_make_section_heading("2.  Nature of Engagement", space_before_pt=10.0))
-    p = _make_p(space_before_pt=0, space_after_pt=6.0, left_pt=14.4, right_pt=14.4)
+    body.append(_make_section_heading("2.  Nature of Engagement", space_before_pt=10.5))
+    p = _make_p(space_before_pt=0, space_after_pt=5.0, left_pt=14.4, right_pt=11.0)
     _add_run(
         p,
         "This internship is intended for training and learning purposes only. It does not constitute employment, and there is no employer-employee relationship between you and the Company. Participation in this internship does not guarantee future employment with HarvikTechnologies Private Limited.",
@@ -563,8 +564,8 @@ def build_harvik_master_template(
     body.append(p)
 
     # Section 3: Confidentiality
-    body.append(_make_section_heading("3.  Confidentiality", space_before_pt=10.0))
-    p = _make_p(space_before_pt=0, space_after_pt=4.5, left_pt=14.4, right_pt=14.4)
+    body.append(_make_section_heading("3.  Confidentiality", space_before_pt=10.5))
+    p = _make_p(space_before_pt=0, space_after_pt=4.0, left_pt=14.4, right_pt=11.0)
     _add_run(
         p,
         "During the course of your internship, you may have access to confidential and proprietary information, including but not limited to business operations, client data, internal processes, and trade practices. You agree to:",
@@ -573,13 +574,13 @@ def build_harvik_master_template(
     )
     body.append(p)
 
-    body.append(_make_bullet("Maintain strict confidentiality of all such information"))
-    body.append(_make_bullet("Not disclose any information to third parties without prior written consent"))
-    body.append(_make_bullet("Use such information solely for internship-related purposes"))
+    body.append(_make_bullet("Maintain strict confidentiality of all such information", space_after_pt=2.0))
+    body.append(_make_bullet("Not disclose any information to third parties without prior written consent", space_after_pt=2.0))
+    body.append(_make_bullet("Use such information solely for internship-related purposes", space_after_pt=2.0))
     body.append(
         _make_bullet(
             "Protect the personal data of the Company, its clients, and its employees, and handle such data strictly in accordance with applicable data protection laws",
-            space_after_pt=4.5,
+            space_after_pt=4.0,
         )
     )
 
@@ -594,8 +595,13 @@ def build_harvik_master_template(
     body.append(p)
 
     # ================= PAGE 2 – TERMS AND CONDITIONS =================
-    body.append(_make_section_heading("4.  Code of Conduct", space_before_pt=0.0, page_break_before=True))
-    p = _make_p(space_before_pt=0, space_after_pt=4.0, left_pt=14.4, right_pt=14.4)
+    # Small top spacer paragraph on Page 2 matches NK INTERNSHIP.pdf y=123.74pt
+    p2_spacer = _make_p(space_before_pt=0, space_after_pt=0, line_pt=22.5, left_pt=14.4, right_pt=14.4, page_break_before=True, keep_next=True)
+    _add_run(p2_spacer, "", size_pt=1.0)
+    body.append(p2_spacer)
+
+    body.append(_make_section_heading("4.  Code of Conduct", space_before_pt=0.0))
+    p = _make_p(space_before_pt=0, space_after_pt=5.0, left_pt=14.4, right_pt=11.0)
     _add_run(
         p,
         "You are expected to maintain the highest standards of professionalism, integrity, and discipline during your internship. You shall adhere to all Company policies, procedures, and guidelines as applicable. Any misconduct, breach of policies, or inappropriate behaviour may result in immediate termination of the internship.",
@@ -604,8 +610,8 @@ def build_harvik_master_template(
     )
     body.append(p)
 
-    body.append(_make_section_heading("5.  Attendance and Leave", space_before_pt=7.5))
-    p = _make_p(space_before_pt=0, space_after_pt=4.0, left_pt=14.4, right_pt=14.4)
+    body.append(_make_section_heading("5.  Attendance and Leave", space_before_pt=11.5))
+    p = _make_p(space_before_pt=0, space_after_pt=5.0, left_pt=14.4, right_pt=11.0)
     _add_run(
         p,
         "You are expected to adhere to prescribed working hours and maintain regular attendance. Leave of up to two (2) days per month may be availed, subject to prior approval. Any leave must be communicated and approved in advance by the concerned supervisor or authority. Excessive absenteeism or unapproved leave may result in termination of the internship.",
@@ -614,8 +620,8 @@ def build_harvik_master_template(
     )
     body.append(p)
 
-    body.append(_make_section_heading("6.  Intellectual Property", space_before_pt=7.5))
-    p = _make_p(space_before_pt=0, space_after_pt=4.0, left_pt=14.4, right_pt=14.4)
+    body.append(_make_section_heading("6.  Intellectual Property", space_before_pt=11.5))
+    p = _make_p(space_before_pt=0, space_after_pt=5.0, left_pt=14.4, right_pt=9.5)
     _add_run(
         p,
         "Any intellectual property, source code, documentation, designs, models, prompts, datasets, workflows, inventions, or other materials specifically created or developed by the Intern in connection with assigned internship work or using Company resources shall belong to HarvikTechnologies Private Limited, subject to applicable law. Pre-existing intellectual property owned by the Intern before joining the internship shall remain the property of the Intern.",
@@ -624,8 +630,8 @@ def build_harvik_master_template(
     )
     body.append(p)
 
-    body.append(_make_section_heading("7.  Stipend and Benefits", space_before_pt=7.5))
-    p = _make_p(space_before_pt=0, space_after_pt=4.0, left_pt=14.4, right_pt=14.4)
+    body.append(_make_section_heading("7.  Stipend and Benefits", space_before_pt=11.5))
+    p = _make_p(space_before_pt=0, space_after_pt=5.0, left_pt=14.4, right_pt=11.0)
     _add_run(
         p,
         "The stipend mentioned above shall be paid in accordance with the Company's payment cycle and policies. No additional benefits, allowances, or reimbursements shall be applicable unless explicitly stated in a separate written agreement.",
@@ -634,8 +640,8 @@ def build_harvik_master_template(
     )
     body.append(p)
 
-    body.append(_make_section_heading("8.  Termination", space_before_pt=7.5))
-    p = _make_p(space_before_pt=0, space_after_pt=4.0, left_pt=14.4, right_pt=14.4)
+    body.append(_make_section_heading("8.  Termination", space_before_pt=11.5))
+    p = _make_p(space_before_pt=0, space_after_pt=5.0, left_pt=14.4, right_pt=11.0)
     _add_run(
         p,
         "Either the Company or the Intern may terminate the internship by providing one week of prior written notice. In cases involving misconduct, breach of confidentiality, serious policy violations, or other material violations of the terms of this letter, the Company may terminate the internship with immediate effect, subject to applicable law.",
@@ -644,8 +650,8 @@ def build_harvik_master_template(
     )
     body.append(p)
 
-    body.append(_make_section_heading("9.  Certification", space_before_pt=7.5))
-    p = _make_p(space_before_pt=0, space_after_pt=4.0, left_pt=14.4, right_pt=14.4)
+    body.append(_make_section_heading("9.  Certification", space_before_pt=11.5))
+    p = _make_p(space_before_pt=0, space_after_pt=5.0, left_pt=14.4, right_pt=11.0)
     _add_run(
         p,
         "Upon successful completion of the internship, subject to satisfactory performance, attendance, completion of assigned activities, and compliance with Company policies, the Intern shall be eligible to receive an Internship Completion Certificate issued by HarvikTechnologies Private Limited.",
@@ -654,8 +660,8 @@ def build_harvik_master_template(
     )
     body.append(p)
 
-    body.append(_make_section_heading("10. Governing Law", space_before_pt=7.5))
-    p = _make_p(space_before_pt=0, space_after_pt=4.0, left_pt=14.4, right_pt=14.4)
+    body.append(_make_section_heading("10. Governing Law", space_before_pt=11.5))
+    p = _make_p(space_before_pt=0, space_after_pt=5.0, left_pt=14.4, right_pt=11.0)
     _add_run(p, "This letter shall be governed by and construed in accordance with the ", color=COLOR_TEXT, size_pt=11.0)
     _add_run(p, "laws of India", bold=True, color=COLOR_TEXT, size_pt=11.0)
     _add_run(p, ". Any disputes arising shall be subject to the jurisdiction of courts located in ", color=COLOR_TEXT, size_pt=11.0)
@@ -663,8 +669,8 @@ def build_harvik_master_template(
     _add_run(p, ".", color=COLOR_TEXT, size_pt=11.0)
     body.append(p)
 
-    body.append(_make_section_heading("11. Acceptance of Offer", space_before_pt=7.5))
-    p = _make_p(space_before_pt=0, space_after_pt=0, left_pt=14.4, right_pt=14.4)
+    body.append(_make_section_heading("11. Acceptance of Offer", space_before_pt=11.5))
+    p = _make_p(space_before_pt=0, space_after_pt=0, left_pt=14.4, right_pt=11.0)
     _add_run(
         p,
         "Kindly sign and return a copy of this letter to the Human Resources Department within five (5) days as a token of your acceptance of the above terms and conditions. Your internship will commence upon receipt of your acceptance.",
@@ -675,7 +681,7 @@ def build_harvik_master_template(
 
     # ================= PAGE 3 – CLOSING AND ACKNOWLEDGEMENT =================
     body.append(_make_section_heading("12. Entire Agreement", space_before_pt=0.0, page_break_before=True))
-    p = _make_p(space_before_pt=0, space_after_pt=10.0, left_pt=14.4, right_pt=14.4)
+    p = _make_p(space_before_pt=0, space_after_pt=10.0, left_pt=14.4, right_pt=11.0)
     _add_run(
         p,
         "This letter sets out the entire agreement between you and HarvikTechnologies Private Limited with respect to your internship and supersedes all prior discussions and understandings, whether written or oral. If any provision of this letter is held to be invalid or unenforceable, the remaining provisions shall continue in full force and effect.",
@@ -684,36 +690,44 @@ def build_harvik_master_template(
     )
     body.append(p)
 
-    # Thin grey divider after 12. Entire Agreement
-    body.append(_make_hr_paragraph(COLOR_GRAY_RULE, space_before_pt=2.0, space_after_pt=12.0))
+    # Thin grey divider after 12. Entire Agreement (y=177.74pt)
+    body.append(_make_hr_paragraph(COLOR_GRAY_RULE, space_before_pt=4.0, space_after_pt=9.5))
 
-    p = _make_p(space_before_pt=0, space_after_pt=10.0, left_pt=14.4, right_pt=14.4)
+    p = _make_p(space_before_pt=0, space_after_pt=7.5, left_pt=14.4, right_pt=11.0)
     _add_run(p, "We are excited to have you join ", color=COLOR_TEXT, size_pt=11.0)
     _add_run(p, "HarvikTechnologies Private Limited", bold=True, color=COLOR_NAVY, size_pt=11.0)
     _add_run(p, " and wish you a meaningful and enriching learning experience.", color=COLOR_TEXT, size_pt=11.0)
     body.append(p)
 
-    p = _make_p(space_before_pt=2.0, space_after_pt=2.0, left_pt=14.4, right_pt=14.4)
+    p = _make_p(space_before_pt=1.5, space_after_pt=0.0, left_pt=14.4, right_pt=14.4, line_pt=13.4)
     _add_run(p, "Sincerely,", bold=True, color=COLOR_BLACK, size_pt=11.0)
     body.append(p)
 
     # Preserved original signature + stamp + "For HarvikTechnologies Private Limited"
+    # Anchor vertically from paragraph top so "For HarvikTechnologies..." sits at y=235.7pt and Lead AI Engineer at y=302.8pt
+    for anchor in sig_stamp_el.iter(f"{WP}anchor"):
+        pos_v = anchor.find(f"{WP}positionV")
+        if pos_v is not None and pos_v.attrib.get("relativeFrom") == "paragraph":
+            off_v = pos_v.find(f"{WP}posOffset")
+            if off_v is not None and off_v.text:
+                # Shift Textbox 27 and Group 28 (stamp+signature) upward to match NK INTERNSHIP.pdf
+                cur_emu = int(off_v.text)
+                off_v.text = str(cur_emu - int(round(18.7 * PT_TO_EMU)))
     body.append(sig_stamp_el)
-    # 80 pt vertical clearance below sig_stamp_el so "Lead AI Engineer" sits cleanly beneath the 88.2pt stamp
     for _ in range(5):
-        spacer = _make_p(space_before_pt=0, space_after_pt=0, line_pt=15.5, left_pt=14.4, right_pt=14.4)
+        spacer = _make_p(space_before_pt=0, space_after_pt=0, line_pt=11.5, left_pt=14.4, right_pt=14.4)
         _add_run(spacer, "", size_pt=11.0)
         body.append(spacer)
     body.append(lead_ai_el)
 
-    # Thin grey divider before Acknowledgement and Acceptance
-    body.append(_make_hr_paragraph(COLOR_GRAY_RULE, space_before_pt=10.0, space_after_pt=12.0))
+    # Thin grey divider before Acknowledgement and Acceptance (y=333.53pt)
+    body.append(_make_hr_paragraph(COLOR_GRAY_RULE, space_before_pt=16.5, space_after_pt=8.0))
 
-    p = _make_p(space_before_pt=2.0, space_after_pt=8.0, left_pt=14.4, right_pt=14.4)
+    p = _make_p(space_before_pt=0.0, space_after_pt=18.0, left_pt=14.4, right_pt=14.4)
     _add_run(p, "Acknowledgement and Acceptance", bold=True, color=COLOR_NAVY, size_pt=12.0)
     body.append(p)
 
-    p = _make_p(space_before_pt=0, space_after_pt=12.0, left_pt=14.4, right_pt=14.4)
+    p = _make_p(space_before_pt=0, space_after_pt=18.0, left_pt=14.4, right_pt=11.0)
     _add_run(p, "I, ", color=COLOR_TEXT, size_pt=11.0)
     _add_run(p, "{{candidate_name}}", bold=True, color=COLOR_TEXT, size_pt=11.0)
     _add_run(
@@ -724,11 +738,11 @@ def build_harvik_master_template(
     )
     body.append(p)
 
-    p = _make_p(space_before_pt=4.0, space_after_pt=10.0, left_pt=14.9, right_pt=14.4)
+    p = _make_p(space_before_pt=4.0, space_after_pt=18.0, left_pt=14.9, right_pt=14.4)
     _add_run(p, "Signature: ____________________", bold=True, color=COLOR_TEXT, size_pt=11.0)
     body.append(p)
 
-    p = _make_p(space_before_pt=4.0, space_after_pt=10.0, left_pt=14.9, right_pt=14.4)
+    p = _make_p(space_before_pt=4.0, space_after_pt=18.0, left_pt=14.9, right_pt=14.4)
     _add_run(p, "Name: {{candidate_name}}", bold=True, color=COLOR_TEXT, size_pt=11.0)
     body.append(p)
 

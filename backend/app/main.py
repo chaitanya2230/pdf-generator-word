@@ -93,10 +93,11 @@ def _ensure_harvik_master_template() -> None:
     if not HARVIK_SOURCE_DOCX.is_file():
         return
 
-    if not target_docx.is_file():
-        try:
-            build_harvik_master_template(HARVIK_SOURCE_DOCX, target_docx, assets_dir=ASSETS_DIR)
-        except MissingBrandAssetError:
+    # Always build working master copy into storage/templates from immutable NK_INTERNSHIP.docx
+    try:
+        build_harvik_master_template(HARVIK_SOURCE_DOCX, target_docx, assets_dir=ASSETS_DIR)
+    except MissingBrandAssetError:
+        if not target_docx.is_file():
             return
 
     info = inspect_docx_template(target_docx)

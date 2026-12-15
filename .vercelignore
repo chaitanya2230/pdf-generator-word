@@ -1,0 +1,34 @@
+# Local runtime artifacts & SQLite DB (prevent bundling 70+ MB into /api/index.py)
+backend/storage/
+backend/tests/
+backend/requirements.txt
+
+# Python caches & virtual environments
+**/__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# Secrets & local scripts
+.env
+.env.*
+!.env.example
+start.ps1
+
+# Frontend build artifacts & dependencies (built fresh by Vercel buildCommand)
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+
+# Duplicate root reference copies (production reads from SmartDoc/)
+Harvik_WO_02.pdf
+NK INTERNSHIP.docx
+NK INTERNSHIP.pdf
+*.png.jpeg
+
+# Git & OS metadata
+.git/
+.gitignore
+.DS_Store
+Thumbs.db
