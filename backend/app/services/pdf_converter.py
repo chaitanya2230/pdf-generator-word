@@ -12,11 +12,36 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 import pymupdf
+
+from ..config import (
+    ASSETS_DIR,
+    FONTS_DIR,
+    HARVIK_REFERENCE_PDF,
+    HARVIK_SOURCE_DOCX,
+    WO_ASSETS_DIR,
+    WO_MASTER_PDF,
+)
 
 
 UNREPLACED_PLACEHOLDER_RE = re.compile(r"\{\{\s*[a-zA-Z0-9_.-]+\s*\}\}")
+REQUIRED_CARLITO_FONTS = (
+    "Carlito-Regular.ttf",
+    "Carlito-Bold.ttf",
+    "Carlito-Italic.ttf",
+    "Carlito-BoldItalic.ttf",
+)
+
+
+def _check_file_entry(path: Path) -> dict[str, Any]:
+    exists = path.is_file() and path.stat().st_size > 0
+    return {
+        "filename": path.name,
+        "path": str(path),
+        "exists": exists,
+        "size": path.stat().st_size if exists else 0,
+    }
 
 
 def find_libreoffice_binary() -> Optional[str]:
@@ -44,17 +69,127 @@ def is_word_com_available() -> bool:
         return False
 
 
-def detect_available_engines() -> dict[str, bool]:
+def probe_runtime_readiness() -> dict[str, Any]:
+    """Perform genuine runtime checks on PDF libraries, fonts, templates, and assets."""
+    pymupdf_ok = False
+    pymupdf_version = ""
+    try:
+        import pymupdf as _pm  # noqa: F401
+        pymupdf_ok = hasattr(_pm, "open")
+        ver = getattr(_pm, "version", None)
+        pymupdf_version = str(ver[1] if isinstance(ver, tuple) and len(ver) > 1 else getattr(_pm, "__version__", ""))
+    except Exception:
+        pymupdf_ok = False
+
+    fallback_module_ok = False
+    try:
+        from . import serverless_pdf_fallback as _spdf
+        fallback_module_ok = callable(getattr(_spdf, "convert_docx_to_pdf_serverless", None))
+    except Exception:
+        fallback_module_ok = False
+
+    wo_engine_ok = False
+    try:
+        from . import work_order_engine as _woe
+        wo_engine_ok = callable(getattr(_woe, "render_work_order_pdf", None))
+    except Exception:
+        wo_engine_ok = False
+
+    fonts_status = {fname: _check_file_entry(FONTS_DIR / fname) for fname in REQUIRED_CARLITO_FONTS}
+    fonts_ok = all(item["exists"] for item in fonts_status.values())
+
+    templates_status = {
+        "internship_docx": _check_file_entry(HARVIK_SOURCE_DOCX),
+        "internship_pdf": _check_file_entry(HARVIK_REFERENCE_PDF),
+        "work_order_pdf": _check_file_entry(WO_MASTER_PDF),
+    }
+    templates_ok = all(item["exists"] for item in templates_status.values())
+
+    internship_assets = {
+        key: _check_file_entry(ASSETS_DIR / fname)
+        for key, fname in (
+            ("top_logo", "top_logo.png"),
+            ("watermark", "watermark.png"),
+            ("signature", "signature.png"),
+            ("stamp", "stamp.png"),
+        )
+    }
+    internship_assets_ok = all(item["exists"] for item in internship_assets.values())
+
+    wo_assets = {
+        key: _check_file_entry(WO_ASSETS_DIR / fname)
+        for key, fname in (
+            ("top_logo", "wo_top_logo.png"),
+            ("watermark", "wo_watermark.png"),
+            ("signature", "wo_signature.png"),
+            ("stamp", "wo_stamp.png"),
+        )
+    }
+    wo_assets_ok = all(item["exists"] for item in wo_assets.values())
+
+    lo_ok = find_libreoffice_binary() is not None
+    wc_ok = is_word_com_available()
+    serverless_ok = bool(pymupdf_ok and fallback_module_ok and wo_engine_ok and fonts_ok)
+
+    if lo_ok:
+        active_engine = "libreoffice"
+    elif wc_ok:
+        active_engine = "word_com"
+    elif serverless_ok:
+        active_engine = "serverless_pymupdf"
+    else:
+        active_engine = "unavailable"
+
+    missing_files = [
+        item["path"]
+        for group in (fonts_status, templates_status, internship_assets, wo_assets)
+        for item in group.values()
+        if not item["exists"]
+    ]
+
     return {
-        "libreoffice": find_libreoffice_binary() is not None,
-        "word_com": is_word_com_available(),
-        "serverless_fallback": True,
+        "libreoffice": lo_ok,
+        "word_com": wc_ok,
+        "pymupdf": pymupdf_ok,
+        "pymupdf_version": pymupdf_version,
+        "fallback_module_ok": fallback_module_ok,
+        "wo_engine_ok": wo_engine_ok,
+        "serverless_fallback": serverless_ok,
+        "active_engine": active_engine,
+        "fonts_ok": fonts_ok,
+        "fonts": fonts_status,
+        "templates_ok": templates_ok,
+        "templates": templates_status,
+        "brand_assets_ok": internship_assets_ok,
+        "brand_assets": internship_assets,
+        "wo_assets_ok": wo_assets_ok,
+        "wo_assets": wo_assets,
+        "missing_files": missing_files,
+        "ready": bool(
+            (lo_ok or wc_ok or serverless_ok)
+            and templates_ok
+            and internship_assets_ok
+            and wo_assets_ok
+        ),
+    }
+
+
+def detect_available_engines() -> dict[str, bool]:
+    rt = probe_runtime_readiness()
+    return {
+        "libreoffice": rt["libreoffice"],
+        "word_com": rt["word_com"],
+        "serverless_fallback": rt["serverless_fallback"],
+        "pymupdf": rt["pymupdf"],
+        "carlito_fonts": rt["fonts_ok"],
     }
 
 
 def _resolve_engine(mode: str) -> str:
-    lo = find_libreoffice_binary()
-    wc = is_word_com_available()
+    rt = probe_runtime_readiness()
+    lo = rt["libreoffice"]
+    wc = rt["word_com"]
+    sv = rt["serverless_fallback"]
     if mode == "libreoffice":
         if not lo:
             raise RuntimeError(
@@ -66,12 +201,20 @@ def _resolve_engine(mode: str) -> str:
             raise RuntimeError("Microsoft Word COM automation is unavailable on this host.")
         return "word_com"
     if mode == "serverless":
+        if not sv:
+            raise RuntimeError(
+                f"PyMuPDF serverless engine is missing dependencies/fonts: {rt['missing_files']}"
+            )
         return "serverless"
-    # Auto: prefer LibreOffice if installed, else Word COM on Windows, else serverless PyMuPDF fallback
+    # Auto: prefer LibreOffice if installed, else Word COM on Windows, else verified serverless PyMuPDF
     if lo:
         return "libreoffice"
     if wc:
         return "word_com"
+    if not sv:
+        raise RuntimeError(
+            f"No PDF engine is ready. Missing serverless prerequisites: {rt['missing_files']}"
+        )
     return "serverless"
 
 

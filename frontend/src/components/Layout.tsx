@@ -17,6 +17,7 @@ interface LayoutProps {
   activePage: NavPage;
   onNavigate: (page: NavPage) => void;
   health: HealthInfo | null;
+  healthError?: boolean;
   children: React.ReactNode;
 }
 
@@ -34,13 +35,39 @@ const WORK_ORDER_NAV: { id: NavPage; label: string; icon: React.ComponentType<{ 
   { id: "wo-history", label: "Work Order History", icon: History },
 ];
 
-export const Layout: React.FC<LayoutProps> = ({ activePage, onNavigate, health, children }) => {
-  const engineReady = health ? health.engines.libreoffice || health.engines.word_com : false;
-  const engineName = health?.engines.libreoffice
+export const Layout: React.FC<LayoutProps> = ({
+  activePage,
+  onNavigate,
+  health,
+  healthError = false,
+  children,
+}) => {
+  const engineReady = health
+    ? Boolean(
+        health.engines.libreoffice ||
+          health.engines.word_com ||
+          health.engines.serverless_fallback
+      )
+    : false;
+  const engineName = healthError
+    ? "API Unreachable"
+    : !health
+    ? "Checking..."
+    : health.engines.libreoffice
     ? "LibreOffice Headless"
-    : health?.engines.word_com
+    : health.engines.word_com
     ? "Microsoft Word Engine"
+    : health.engines.serverless_fallback
+    ? "PyMuPDF Serverless (Carlito)"
     : "No PDF Engine";
+
+  const assetsLabel = healthError
+    ? "API Unreachable"
+    : !health
+    ? "Checking..."
+    : health.brand_assets_ok
+    ? "4/4 Verified"
+    : "Missing Asset";
 
   return (
     <div className="flex min-h-screen bg-[#F8FAFC] text-slate-900">
@@ -140,21 +167,38 @@ export const Layout: React.FC<LayoutProps> = ({ activePage, onNavigate, health, 
 
         {/* System Status Footer */}
         <div className="border-t border-slate-100 p-4 space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-500">PDF Engine</span>
-            <span className={`font-medium ${engineReady ? "text-emerald-600" : "text-rose-600"}`}>
+          <div className="flex items-center justify-between text-xs gap-2">
+            <span className="text-slate-500 shrink-0">PDF Engine</span>
+            <span
+              className={`font-medium text-right truncate ${
+                healthError
+                  ? "text-rose-600"
+                  : !health
+                  ? "text-slate-400"
+                  : engineReady
+                  ? "text-emerald-600"
+                  : "text-rose-600"
+              }`}
+              title={engineName}
+            >
               {engineName}
             </span>
           </div>
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-500">Brand Assets</span>
+          <div className="flex items-center justify-between text-xs gap-2">
+            <span className="text-slate-500 shrink-0">Brand Assets</span>
             <span
               className={`inline-flex items-center gap-1 font-medium ${
-                health?.brand_assets_ok ? "text-emerald-600" : "text-rose-600"
+                healthError
+                  ? "text-rose-600"
+                  : !health
+                  ? "text-slate-400"
+                  : health.brand_assets_ok
+                  ? "text-emerald-600"
+                  : "text-rose-600"
               }`}
             >
               <ShieldCheck className="h-3.5 w-3.5" />
-              {health?.brand_assets_ok ? "4/4 Verified" : "Missing Asset"}
+              {assetsLabel}
             </span>
           </div>
         </div>
@@ -162,7 +206,13 @@ export const Layout: React.FC<LayoutProps> = ({ activePage, onNavigate, health, 
 
       {/* Main Content */}
       <main className="ml-64 flex-1 min-w-0">
-        {health && !health.brand_assets_ok && (
+        {healthError && (
+          <div className="border-b border-rose-200 bg-rose-50 px-8 py-2.5 text-xs font-medium text-rose-800">
+            Warning: Backend health endpoint (<code className="rounded bg-rose-100 px-1 py-0.5">/api/health</code>) is{" "}
+            <strong>API Unreachable</strong>. Check backend deployment logs and environment configuration.
+          </div>
+        )}
+        {!healthError && health && !health.brand_assets_ok && (
           <div className="border-b border-rose-200 bg-rose-50 px-8 py-2.5 text-xs font-medium text-rose-800">
             Warning: One or more official company brand assets in{" "}
             <code className="rounded bg-rose-100 px-1 py-0.5">SmartDoc/assets/</code> are missing.

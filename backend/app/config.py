@@ -1,14 +1,30 @@
 from __future__ import annotations
 
 import os
+import sys
+import tempfile
 from pathlib import Path
 
-# Project directories
-BACKEND_DIR = Path(__file__).resolve().parent.parent
+# Project directories (resolved strictly relative to this source file, never cwd)
+APP_DIR = Path(__file__).resolve().parent
+BACKEND_DIR = APP_DIR.parent
 PROJECT_ROOT = BACKEND_DIR.parent
+FONTS_DIR = APP_DIR / "fonts"
 IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
 
-SMARTDOC_DIR = PROJECT_ROOT / "SmartDoc"
+
+def _resolve_smartdoc_dir() -> Path:
+    for candidate in (
+        PROJECT_ROOT / "SmartDoc",
+        BACKEND_DIR / "SmartDoc",
+        APP_DIR / "SmartDoc",
+    ):
+        if candidate.is_dir() and (candidate / "templates").is_dir():
+            return candidate
+    return PROJECT_ROOT / "SmartDoc"
+
+
+SMARTDOC_DIR = _resolve_smartdoc_dir()
 ASSETS_DIR = SMARTDOC_DIR / "assets"
 REFERENCE_TEMPLATES_DIR = SMARTDOC_DIR / "templates"
 
@@ -21,12 +37,14 @@ WO_ASSETS_DIR = WO_BASE_DIR / "assets"
 WO_TEMPLATES_DIR = WO_BASE_DIR / "templates"
 WO_MASTER_PDF = WO_TEMPLATES_DIR / "Harvik_WO_02.pdf"
 
-# On Vercel serverless, /var/task is read-only; only /tmp is writable
+# On Vercel Linux serverless, /var/task is read-only; only /tmp is writable
 _custom_storage = os.environ.get("SMARTDOC_STORAGE_DIR")
 if _custom_storage:
     STORAGE_DIR = Path(_custom_storage)
-elif IS_VERCEL:
+elif IS_VERCEL and sys.platform != "win32":
     STORAGE_DIR = Path("/tmp/smartdoc_storage")
+elif IS_VERCEL:
+    STORAGE_DIR = Path(tempfile.gettempdir()) / "smartdoc_storage"
 else:
     STORAGE_DIR = BACKEND_DIR / "storage"
 

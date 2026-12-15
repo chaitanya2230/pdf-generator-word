@@ -186,6 +186,15 @@ def delete_storage_objects(bucket: str, paths: list[str]) -> None:
         logger.warning("Failed removing objects from %s (%s): %s", bucket, clean_paths, exc)
 
 
+def _list_folder_names(sb: Client, bucket: str, folder: str) -> set[str]:
+    """Return existing object names in a bucket subfolder so startup skips redundant uploads."""
+    try:
+        items = sb.storage.from_(bucket).list(folder, {"limit": 100}) or []
+        return {str(it.get("name")) for it in items if isinstance(it, dict) and it.get("name")}
+    except Exception:
+        return set()
+
+
 def sync_master_assets_to_storage(
     *,
     internship_assets_dir: Path,
@@ -199,15 +208,21 @@ def sync_master_assets_to_storage(
     Upload permanent master templates & company brand assets into Supabase private
     buckets without overwriting existing master records unless missing.
     """
-    if not is_supabase_configured():
+    sb = get_supabase()
+    if sb is None:
         return {"configured": False}
     ensure_private_buckets()
     uploaded: list[str] = []
 
+    existing_int_assets = _list_folder_names(sb, BUCKET_COMPANY_ASSETS, "internship")
+    existing_wo_assets = _list_folder_names(sb, BUCKET_COMPANY_ASSETS, "work_order")
+    existing_int_tmpls = _list_folder_names(sb, BUCKET_MASTER_TEMPLATES, "internship")
+    existing_wo_tmpls = _list_folder_names(sb, BUCKET_MASTER_TEMPLATES, "work_order")
+
     # 1. Company assets (Internship + Work Order)
     for fname in ("top_logo.png", "watermark.png", "signature.png", "stamp.png"):
         p = internship_assets_dir / fname
-        if p.is_file():
+        if p.is_file() and fname not in existing_int_assets:
             upload_file_with_retry(
                 BUCKET_COMPANY_ASSETS, f"internship/{fname}", p, "image/png", upsert=False
             )
@@ -215,7 +230,7 @@ def sync_master_assets_to_storage(
 
     for fname in ("wo_top_logo.png", "wo_watermark.png", "wo_signature.png", "wo_stamp.png"):
         p = wo_assets_dir / fname
-        if p.is_file():
+        if p.is_file() and fname not in existing_wo_assets:
             upload_file_with_retry(
                 BUCKET_COMPANY_ASSETS, f"work_order/{fname}", p, "image/png", upsert=False
             )
@@ -223,22 +238,22 @@ def sync_master_assets_to_storage(
 
     # 2. Master templates
     docx_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    if internship_source_docx.is_file():
+    if internship_source_docx.is_file() and "NK_INTERNSHIP.docx" not in existing_int_tmpls:
         upload_file_with_retry(
             BUCKET_MASTER_TEMPLATES, "internship/NK_INTERNSHIP.docx", internship_source_docx, docx_mime, upsert=False
         )
         uploaded.append(f"{BUCKET_MASTER_TEMPLATES}/internship/NK_INTERNSHIP.docx")
-    if internship_master_docx.is_file():
+    if internship_master_docx.is_file() and "harvik_internship_master.docx" not in existing_int_tmpls:
         upload_file_with_retry(
             BUCKET_MASTER_TEMPLATES, "internship/harvik_internship_master.docx", internship_master_docx, docx_mime, upsert=False
         )
         uploaded.append(f"{BUCKET_MASTER_TEMPLATES}/internship/harvik_internship_master.docx")
-    if internship_reference_pdf.is_file():
+    if internship_reference_pdf.is_file() and "NK_INTERNSHIP.pdf" not in existing_int_tmpls:
         upload_file_with_retry(
             BUCKET_MASTER_TEMPLATES, "internship/NK_INTERNSHIP.pdf", internship_reference_pdf, "application/pdf", upsert=False
         )
         uploaded.append(f"{BUCKET_MASTER_TEMPLATES}/internship/NK_INTERNSHIP.pdf")
-    if wo_master_pdf.is_file():
+    if wo_master_pdf.is_file() and "Harvik_WO_02.pdf" not in existing_wo_tmpls:
         upload_file_with_retry(
             BUCKET_MASTER_TEMPLATES, "work_order/Harvik_WO_02.pdf", wo_master_pdf, "application/pdf", upsert=False
         )

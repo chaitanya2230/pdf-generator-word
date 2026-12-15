@@ -27,7 +27,12 @@ from ..config import (
 )
 from ..database import get_all_settings, get_conn, utc_now
 from ..services import supabase_repo
-from ..services.pdf_converter import render_pdf_bytes_base64, render_pdf_pages_base64, validate_pdf
+from ..services.pdf_converter import (
+    probe_runtime_readiness,
+    render_pdf_bytes_base64,
+    render_pdf_pages_base64,
+    validate_pdf,
+)
 from ..services.supabase_client import (
     BUCKET_GENERATED_ARCHIVES,
     BUCKET_GENERATED_DOCS,
@@ -168,19 +173,22 @@ def _sb_to_wo_doc(r: dict[str, Any]) -> dict[str, Any]:
 
 @router.get("/health")
 def wo_health() -> dict[str, Any]:
-    assets_status: dict[str, Any] = {}
-    all_ok = WO_MASTER_PDF.is_file() and WO_MASTER_PDF.stat().st_size > 0
-    for key, fname in REQUIRED_WO_ASSETS.items():
-        p = WO_ASSETS_DIR / fname
-        ex = p.is_file() and p.stat().st_size > 0
-        if not ex:
-            all_ok = False
-        assets_status[key] = {"filename": fname, "exists": ex, "size": p.stat().st_size if ex else 0}
+    rt = probe_runtime_readiness()
+    wo_tmpl = rt["templates"]["work_order_pdf"]
+    master_ok = bool(wo_tmpl["exists"])
+    all_ok = master_ok and bool(rt["wo_assets_ok"])
+    wo_ready = all_ok and bool(rt["pymupdf"]) and bool(rt["fonts_ok"])
     return {
-        "status": "ok",
-        "master_pdf_exists": WO_MASTER_PDF.is_file(),
-        "assets_ok": all_ok,
-        "assets": assets_status,
+        "status": "ok" if wo_ready else "degraded",
+        "ready": wo_ready,
+        "master_pdf_path": wo_tmpl["path"],
+        "master_pdf_exists": master_ok,
+        "master_pdf_size": wo_tmpl["size"],
+        "assets_ok": rt["wo_assets_ok"],
+        "assets": rt["wo_assets"],
+        "pymupdf_ok": rt["pymupdf"],
+        "carlito_fonts_ok": rt["fonts_ok"],
+        "carlito_fonts": rt["fonts"],
         "defaults": WO_DEFAULT_DATA,
         "default_terms": DEFAULT_TERMS,
     }

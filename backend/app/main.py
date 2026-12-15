@@ -7,6 +7,7 @@ with automatic local SQLite fallback.
 from __future__ import annotations
 
 import json
+import logging
 import shutil
 import uuid
 from contextlib import asynccontextmanager
@@ -58,6 +59,7 @@ from .services.job_runner import enqueue_generation_job, retry_failed_in_job
 from .services.pdf_converter import (
     convert_docx_to_pdf,
     detect_available_engines,
+    probe_runtime_readiness,
     render_pdf_bytes_base64,
     render_pdf_pages_base64,
     validate_pdf,
@@ -174,6 +176,12 @@ def _ensure_ready() -> None:
 async def lifespan(_app: FastAPI):
     init_db()
     _ensure_harvik_master_template()
+    rt = probe_runtime_readiness()
+    if not rt["ready"]:
+        logging.getLogger("smartdoc.startup").warning(
+            "Production startup readiness check detected missing files: %s",
+            rt["missing_files"],
+        )
     yield
 
 
@@ -312,22 +320,29 @@ def _sb_to_doc(r: dict[str, Any], template_id: str = "") -> DocumentOut:
 
 @app.get("/api/health")
 def health() -> dict[str, Any]:
-    assets_status: dict[str, Any] = {}
-    all_assets_ok = True
-    for key, fname in REQUIRED_BRAND_ASSETS.items():
-        p = ASSETS_DIR / fname
-        exists = p.is_file() and p.stat().st_size > 0
-        if not exists:
-            all_assets_ok = False
-        assets_status[key] = {"filename": fname, "exists": exists, "size": p.stat().st_size if exists else 0}
-
+    rt = probe_runtime_readiness()
     sb_cfg = is_supabase_configured()
     sb_tables = check_supabase_tables(force_recheck=True) if sb_cfg else False
     return {
         "status": "ok",
-        "engines": detect_available_engines(),
-        "brand_assets_ok": all_assets_ok,
-        "brand_assets": assets_status,
+        "ready": rt["ready"],
+        "active_engine": rt["active_engine"],
+        "pymupdf_version": rt["pymupdf_version"],
+        "engines": {
+            "libreoffice": rt["libreoffice"],
+            "word_com": rt["word_com"],
+            "serverless_fallback": rt["serverless_fallback"],
+            "pymupdf": rt["pymupdf"],
+            "carlito_fonts": rt["fonts_ok"],
+        },
+        "brand_assets_ok": rt["brand_assets_ok"],
+        "brand_assets": rt["brand_assets"],
+        "work_order_assets_ok": rt["wo_assets_ok"],
+        "carlito_fonts_ok": rt["fonts_ok"],
+        "carlito_fonts": rt["fonts"],
+        "templates_ok": rt["templates_ok"],
+        "master_templates": rt["templates"],
+        "missing_files": rt["missing_files"],
         "harvik_defaults": HARVIK_DEFAULT_VALUES,
         "placeholder_labels": HARVIK_PLACEHOLDER_LABELS,
         "supabase": {

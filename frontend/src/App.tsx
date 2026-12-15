@@ -16,9 +16,19 @@ import type { HealthInfo, NavPage } from "./types";
 export function App() {
   const [activePage, setActivePage] = useState<NavPage>("dashboard");
   const [health, setHealth] = useState<HealthInfo | null>(null);
+  const [healthError, setHealthError] = useState(false);
 
   useEffect(() => {
-    api.health().then(setHealth).catch(() => null);
+    api
+      .health()
+      .then((h) => {
+        setHealth(h);
+        setHealthError(false);
+      })
+      .catch(() => {
+        setHealth(null);
+        setHealthError(true);
+      });
   }, []);
 
   const renderPage = () => {
@@ -47,7 +57,7 @@ export function App() {
   };
 
   return (
-    <Layout activePage={activePage} onNavigate={setActivePage} health={health}>
+    <Layout activePage={activePage} onNavigate={setActivePage} health={health} healthError={healthError}>
       {renderPage()}
     </Layout>
   );

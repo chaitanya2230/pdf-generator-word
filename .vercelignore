@@ -21,11 +21,17 @@ frontend/node_modules/
 frontend/dist/
 frontend/*.tsbuildinfo
 
-# Duplicate root reference copies (production reads from SmartDoc/)
-Harvik_WO_02.pdf
-NK INTERNSHIP.docx
-NK INTERNSHIP.pdf
-*.png.jpeg
+# Duplicate root reference copies ONLY (leading / avoids excluding SmartDoc/work_order/templates/Harvik_WO_02.pdf)
+/Harvik_WO_02.pdf
+/NK INTERNSHIP.docx
+/NK INTERNSHIP.pdf
+/*.png.jpeg
+
+# Ensure official SmartDoc templates, assets, and bundled Carlito fonts are always bundled
+!SmartDoc/
+!SmartDoc/**
+!backend/app/fonts/
+!backend/app/fonts/**
 
 # Git & OS metadata
 .git/

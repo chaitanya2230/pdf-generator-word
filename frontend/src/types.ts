@@ -62,11 +62,26 @@ export interface PreviewPageImage {
   data_url: string;
 }
 
+export interface EngineStatus {
+  libreoffice: boolean;
+  word_com: boolean;
+  serverless_fallback?: boolean;
+  pymupdf?: boolean;
+  carlito_fonts?: boolean;
+}
+
 export interface HealthInfo {
   status: string;
-  engines: { libreoffice: boolean; word_com: boolean };
+  ready?: boolean;
+  active_engine?: string;
+  pymupdf_version?: string;
+  engines: EngineStatus;
   brand_assets_ok: boolean;
   brand_assets: Record<string, { filename: string; exists: boolean; size: number }>;
+  work_order_assets_ok?: boolean;
+  carlito_fonts_ok?: boolean;
+  templates_ok?: boolean;
+  missing_files?: string[];
   harvik_defaults: Record<string, string>;
   placeholder_labels: Record<string, string>;
   supabase?: { configured: boolean; tables_ready: boolean; storage_mode: string };
@@ -91,7 +106,7 @@ export interface SettingsData {
   ai_model: string;
   ai_api_key: string;
   ai_api_key_configured?: boolean;
-  engines: { libreoffice: boolean; word_com: boolean };
+  engines: EngineStatus;
 }
 
 export interface AttnContact {
@@ -140,8 +155,13 @@ export interface WorkOrderPayload {
 
 export interface WorkOrderHealth {
   status: string;
+  ready?: boolean;
+  master_pdf_path?: string;
   master_pdf_exists: boolean;
+  master_pdf_size?: number;
   assets_ok: boolean;
+  pymupdf_ok?: boolean;
+  carlito_fonts_ok?: boolean;
   assets: Record<string, { filename: string; exists: boolean; size: number }>;
   defaults: WorkOrderPayload;
   default_terms: WorkOrderTerm[];

@@ -1,4 +1,5 @@
 import type {
+  EngineStatus,
   GeneratedDocument,
   HealthInfo,
   Job,
@@ -41,7 +42,7 @@ export const api = {
       stats: { total_pdfs: number; total_templates: number; total_jobs: number; failed_docs: number };
       recent_jobs: Job[];
       recent_documents: GeneratedDocument[];
-      engines: { libreoffice: boolean; word_com: boolean };
+      engines: EngineStatus;
     }>("/dashboard"),
 
   listTemplates: () => request<Template[]>("/templates"),

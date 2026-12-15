@@ -134,12 +134,16 @@ export const Settings: React.FC<Props> = ({ health }) => {
               onChange={(e) => setForm({ ...form, converter_mode: e.target.value })}
               className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
             >
-              <option value="auto">Auto (LibreOffice / Word COM)</option>
+              <option value="auto">Auto (LibreOffice / Word COM / Serverless PyMuPDF)</option>
               <option value="libreoffice" disabled={!form.engines.libreoffice}>
                 LibreOffice Headless {form.engines.libreoffice ? "(Available)" : "(Not Installed)"}
               </option>
               <option value="word_com" disabled={!form.engines.word_com}>
                 Microsoft Word COM {form.engines.word_com ? "(Available)" : "(Unavailable)"}
+              </option>
+              <option value="serverless" disabled={!form.engines.serverless_fallback}>
+                PyMuPDF Serverless (Carlito){" "}
+                {form.engines.serverless_fallback ? "(Available)" : "(Unavailable)"}
               </option>
             </select>
           </div>
